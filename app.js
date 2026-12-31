@@ -89,7 +89,7 @@ const PAGE_META={
   'My Profile':'Your profile, digital card and password'
 };
 const PAGE_ORDER=Object.keys(PAGE_META);
-let D=null,page='Dashboard',familySection='Rashan',familyFilter='All',memberRg='All',financeMonth='All',rashanFilter='All';
+let D=null,page='Dashboard',familySection='Rashan',familyFilter='All',memberRg='All',financeMonth='All',rashanFilter='All',selectedRg=null;
 let knownNotificationIds=new Set(),notificationPollTimer=null,notificationPollBusy=false;
 
 async function api(path,body){
@@ -281,7 +281,7 @@ function renderNav(){
     return `<button data-page="${esc(p)}" class="${p===page?'active':''}">${icon(p)}<span>${esc(p)}</span>${badge?`<span class="nav-badge">${badge}</span>`:''}</button>`;
   }).join('')+`<button id="moreBtn" class="${primary.includes(page)?'':'active'}">${icon('More')}<span>More</span></button>`;
   $('#moreGrid').innerHTML=visible.map(p=>`<button data-page="${esc(p)}" class="${p===page?'active':''}">${icon(p)}<span>${esc(p)}</span></button>`).join('');
-  document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;$('#moreSheet').classList.add('hidden');renderNav();render();window.scrollTo({top:0,behavior:'smooth'});});
+  document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;selectedRg=null;$('#moreSheet').classList.add('hidden');renderNav();render();window.scrollTo({top:0,behavior:'smooth'});});
   $('#moreBtn').onclick=()=>$('#moreSheet').classList.remove('hidden');
 }
 $('#closeMore').onclick=()=>$('#moreSheet').classList.add('hidden');
@@ -442,17 +442,18 @@ function renderFinance(v,t){
 }
 
 function renderRg(v){
+  if(selectedRg!==null){renderRgDetail(v,selectedRg);return;}
   const rows=rgData().filter(x=>D.permissions.finance||x.rg===Number(D.member.rg));
-  v.innerHTML=`<p class="muted rg-hint">Select an RG card to view member donations for ${formatDate(rows[0]?.month,{monthName:true})}.</p><div class="grid">${rows.map(x=>`<article class="card rg-card" data-rg-card="${x.rg}" tabindex="0" role="button" aria-label="View RG ${x.rg} member donations"><div class="family-top"><span class="pill navy">RG ${x.rg}</span><span class="pill yellow">${x.percent}%</span></div><h3 style="margin-top:16px">${esc(x.lead?.name||'Lead not assigned')}</h3><p class="sub">RG Lead · ${x.members.length} members</p><div class="big">${money(x.collected)}</div><p class="sub">Target ${money(x.target)} · Remaining ${money(Math.max(0,x.target-x.collected))}</p><div class="progress"><i style="width:${x.percent}%"></i></div><div class="detail-list" style="margin-top:14px"><div class="detail-row"><span>Target month</span><strong>${formatDate(x.month)}</strong></div><div class="detail-row"><span>Members</span><strong>${x.members.length}</strong></div></div><span class="rg-card-action">${canViewRgMembers(x.rg)?'View member donations':'View my donation'} <span aria-hidden="true">›</span></span></article>`).join('')}</div><div id="rgDetail"></div>`;
+  v.innerHTML=`<p class="muted rg-hint">Select an RG card to view member donations for ${formatDate(rows[0]?.month,{monthName:true})}.</p><div class="grid">${rows.map(x=>`<article class="card rg-card" data-rg-card="${x.rg}" tabindex="0" role="button" aria-label="View RG ${x.rg} member donations"><div class="family-top"><span class="pill navy">RG ${x.rg}</span><span class="pill yellow">${x.percent}%</span></div><h3 style="margin-top:16px">${esc(x.lead?.name||'Lead not assigned')}</h3><p class="sub">RG Lead · ${x.members.length} members</p><div class="big">${money(x.collected)}</div><p class="sub">Target ${money(x.target)} · Remaining ${money(Math.max(0,x.target-x.collected))}</p><div class="progress"><i style="width:${x.percent}%"></i></div><div class="detail-list" style="margin-top:14px"><div class="detail-row"><span>Target month</span><strong>${formatDate(x.month)}</strong></div><div class="detail-row"><span>Members</span><strong>${x.members.length}</strong></div></div><span class="rg-card-action">${canViewRgMembers(x.rg)?'View member donations':'View my donation'} <span aria-hidden="true">›</span></span></article>`).join('')}</div>`;
   v.querySelectorAll('[data-rg-card]').forEach(card=>{
-    const open=()=>openRgDetail(Number(card.dataset.rgCard));
+    const open=()=>{selectedRg=Number(card.dataset.rgCard);render();window.scrollTo({top:0,behavior:'smooth'});};
     card.onclick=open;
     card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
   });
 }
-function openRgDetail(rg){
+function renderRgDetail(v,rg){
   const data=rgData().find(x=>x.rg===rg);
-  if(!data)return;
+  if(!data||(!D.permissions.finance&&rg!==Number(D.member.rg))){selectedRg=null;renderRg(v);return;}
   const fullList=canViewRgMembers(rg);
   const visibleMembers=fullList?data.members:data.members.filter(m=>m.member_id===D.member.member_id);
   const memberRows=visibleMembers.map(m=>{
@@ -462,26 +463,38 @@ function openRgDetail(rg){
   }).sort((a,b)=>b.total-a.total||a.m.name.localeCompare(b.m.name));
   const memberTotal=memberRows.reduce((a,x)=>a+x.total,0);
   const otherTotal=fullList?data.collected-memberTotal:0;
-  const detail=$('#rgDetail');
-  detail.innerHTML=`<div class="sheet-backdrop rg-backdrop" id="rgBackdrop"><section class="rg-modal" role="dialog" aria-modal="true" aria-labelledby="rgDetailTitle">
-    <div class="sheet-head"><div><p class="kpi-label">RG ${rg} · ${formatDate(data.month,{monthName:true})}</p><h2 id="rgDetailTitle">${fullList?'Member donations':'My donation'}</h2><p class="sub">Lead ${esc(data.lead?.name||'Not assigned')} · ${data.members.length} members</p></div><button id="closeRg" aria-label="Close RG member donations">×</button></div>
-    <div class="rg-summary"><div><span>RG collected</span><strong>${money(data.collected)}</strong></div><div><span>Target</span><strong>${money(data.target)}</strong></div><div><span>Remaining</span><strong>${money(Math.max(0,data.target-data.collected))}</strong></div></div>
-    ${fullList?searchBox('rgSearch','Search member name or ID'):''}
-    <div id="rgMemberList"></div>
-    <div class="rg-total-row"><span>${fullList?'Total shown':'Your donation'}</span><strong>${money(fullList?data.collected:memberTotal)}</strong></div>
-    ${fullList?'':'<p class="sub">Other members individual donations are private. RG total is shown above.</p>'}
-  </section></div>`;
+  const remaining=Math.max(0,data.target-data.collected);
+  v.innerHTML=`<div class="rg-detail-page">
+    <div class="rg-detail-top"><button id="backRg" class="secondary" type="button"><span aria-hidden="true">‹</span> Back to RG Donations</button><span class="pill navy">RG ${rg}</span></div>
+    <section class="card rg-detail-hero">
+      <div class="rg-detail-heading"><div><p class="kpi-label">${formatDate(data.month,{monthName:true})} · ${formatDate(data.month)}</p><h2>${fullList?`RG ${rg} member donations`:`RG ${rg} my donation`}</h2><p class="sub">Lead ${esc(data.lead?.name||'Not assigned')} · ${data.members.length} members</p></div><span class="pill yellow rg-detail-percent">${data.percent}%</span></div>
+      <div class="rg-summary">
+        <div><span>Collected</span><strong>${money(data.collected)}</strong></div>
+        <div><span>Target</span><strong>${money(data.target)}</strong></div>
+        <div><span>Remaining</span><strong>${money(remaining)}</strong></div>
+        <div><span>Progress</span><strong>${data.percent}%</strong></div>
+      </div>
+      <div class="progress rg-detail-progress" aria-label="RG ${rg} target progress ${data.percent}%"><i style="width:${data.percent}%"></i></div>
+    </section>
+    <section class="card rg-detail-list-card">
+      <div class="section-head rg-detail-list-head"><div><h2>${fullList?'Member donations':'Your donation'}</h2><p>Highest to lowest for ${formatDate(data.month,{monthName:true})} (${formatDate(data.month)}).</p></div></div>
+      ${fullList?`<div class="toolbar rg-detail-toolbar">${searchBox('rgSearch','Search member name or ID')}</div>`:''}
+      <div id="rgMemberList"></div>
+      <div class="rg-total-row"><span id="rgTotalLabel">${fullList?'Total shown':'Your donation'}</span><strong id="rgTotalValue">${money(fullList?data.collected:memberTotal)}</strong></div>
+      ${fullList?'':'<p class="sub rg-privacy-note">Other members individual donations are private. RG total is shown above.</p>'}
+    </section>
+  </div>`;
   const draw=()=>{
-    const q=($('#rgSearch')?.value||'').toLowerCase();
-    const rows=memberRows.filter(x=>JSON.stringify(x.m).toLowerCase().includes(q));
-    $('#rgMemberList').innerHTML=`<div class="table-wrap rg-table-wrap"><table><thead><tr><th>Member</th><th>Role</th><th>Entries</th><th>Share</th><th>Donation</th></tr></thead><tbody>${rows.map(x=>`<tr><td><div class="member-cell"><div class="avatar-initials">${esc(initials(x.m.name))}</div><div><strong>${esc(x.m.name)}</strong><small>${esc(x.m.member_id)}</small></div></div></td><td>${esc(x.m.title||x.m.role)}${x.m.rg_lead?'<small>RG Lead</small>':''}</td><td>${x.count}</td><td>${x.share}%</td><td><strong>${money(x.total)}</strong></td></tr>`).join('')}${fullList&&otherTotal!==0&&!q?`<tr><td><strong>Other RG collection</strong><small>Former or external donations assigned to RG ${rg}</small></td><td>Not a current member</td><td></td><td>${data.collected?Math.round(otherTotal/data.collected*1000)/10:0}%</td><td><strong>${money(otherTotal)}</strong></td></tr>`:''}</tbody></table></div>${rows.length?'':'<div class="empty"><strong>No members found</strong>Try a different search.</div>'}`;
+    const q=($('#rgSearch')?.value||'').trim().toLowerCase();
+    const rows=memberRows.filter(x=>!q||x.m.name.toLowerCase().includes(q)||x.m.member_id.toLowerCase().includes(q));
+    const shownTotal=q?rows.reduce((a,x)=>a+x.total,0):(fullList?data.collected:memberTotal);
+    $('#rgMemberList').innerHTML=rows.length||(!q&&fullList&&otherTotal!==0)?`<div class="table-wrap rg-table-wrap"><table class="rg-member-table"><thead><tr><th>Member</th><th>Role</th><th>Entries</th><th>Share</th><th>Donation</th></tr></thead><tbody>${rows.map(x=>`<tr><td data-label="Member"><div class="member-cell"><div class="avatar-initials">${esc(initials(x.m.name))}</div><div><strong>${esc(x.m.name)}</strong><small>${esc(x.m.member_id)}</small></div></div></td><td data-label="Role">${esc(x.m.title||x.m.role)}${x.m.rg_lead?'<small>RG Lead</small>':''}</td><td data-label="Entries">${x.count}</td><td data-label="Share">${x.share}%</td><td data-label="Donation"><strong>${money(x.total)}</strong></td></tr>`).join('')}${fullList&&otherTotal!==0&&!q?`<tr><td data-label="Member"><strong>Other RG collection</strong><small>Former or external donations assigned to RG ${rg}</small></td><td data-label="Role">Not a current member</td><td data-label="Entries"></td><td data-label="Share">${data.collected?Math.round(otherTotal/data.collected*1000)/10:0}%</td><td data-label="Donation"><strong>${money(otherTotal)}</strong></td></tr>`:''}</tbody></table></div>`:'<div class="empty"><strong>No members found</strong>Try a different search.</div>';
+    $('#rgTotalValue').textContent=money(shownTotal);
+    $('#rgTotalLabel').textContent=fullList?(q?'Total shown for search':'Total shown'):'Your donation';
   };
   draw();
   if($('#rgSearch'))$('#rgSearch').oninput=draw;
-  const close=()=>{detail.innerHTML='';};
-  $('#closeRg').onclick=close;
-  $('#rgBackdrop').addEventListener('click',e=>{if(e.target.id==='rgBackdrop')close();});
-  $('#closeRg').focus();
+  $('#backRg').onclick=()=>{selectedRg=null;render();window.scrollTo({top:0,behavior:'smooth'});};
 }
 
 function familyMatchesFilter(f){
