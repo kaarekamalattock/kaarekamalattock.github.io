@@ -216,13 +216,21 @@ function totals(){
   const exp=D.expenses.reduce((a,x)=>a+Number(x.amount||0),0);
   return{don,exp,backup:Number(D.settings.opening_balance||0)+don-exp};
 }
+function rgTargetMonth(){
+  const months=Object.keys(D.settings||{}).map(k=>(k.match(/^rg[1-4]_target_(\d{4}-\d{2})$/)||[])[1]).filter(Boolean).sort();
+  return months.at(-1)||currentMonth();
+}
 function rgData(){
+  const month=rgTargetMonth();
   return [1,2,3,4].map(rg=>{
     const members=D.members.filter(m=>Number(m.rg)===rg);
-    const collected=D.donations.filter(d=>Number(d.rg)===rg).reduce((a,d)=>a+Number(d.amount||0),0);
-    const target=Number(D.settings[`rg${rg}_target_2026-12`]||D.settings[`rg${rg}_target_${currentMonth()}`]||0);
-    return{rg,members,collected,target,lead:members.find(m=>m.rg_lead),percent:target?Math.min(100,Math.round(collected/target*100)):0};
+    const collected=D.donations.filter(d=>Number(d.rg)===rg&&d.month===month).reduce((a,d)=>a+Number(d.amount||0),0);
+    const target=Number(D.settings[`rg${rg}_target_${month}`]||0);
+    return{rg,members,collected,target,month,lead:members.find(m=>m.rg_lead),percent:target?Math.min(100,Math.round(collected/target*100)):0};
   });
+}
+function canViewRgMembers(rg){
+  return D.permissions.finance||(Number(D.member.rg)===Number(rg)&&!!D.member.rg_lead);
 }
 function statusPill(status){
   const s=String(status||'Pending'),low=s.toLowerCase();
@@ -278,7 +286,7 @@ function renderDashboard(v,t){
   const rashanFamilies=D.families.filter(f=>f.section==='Rashan').length;
   const rozgaarFamilies=D.families.filter(f=>f.section==='Rozgaar').length;
   const pendingFamilies=D.families.filter(f=>String(f.status||'').toLowerCase().includes('pending')||String(f.status||'').toLowerCase().includes('reverification'));
-  const notices=recordsOf('notice').slice(0,4);
+  const notices=recordsOf('notice').filter(r=>String(r.status||'Published').toLowerCase()!=='draft').slice(0,4);
   const maxRg=Math.max(1,...rgData().map(x=>x.collected));
   const firstName=String(D.member.name||'Member').split(' ')[0];
   const myDonations=D.donations.filter(d=>d.member_id===D.member.member_id&&d.month===month);
@@ -359,7 +367,45 @@ function renderFinance(v,t){
 
 function renderRg(v){
   const rows=rgData().filter(x=>D.permissions.finance||x.rg===Number(D.member.rg));
-  v.innerHTML=`<div class="grid">${rows.map(x=>`<article class="card"><div class="family-top"><span class="pill navy">RG ${x.rg}</span><span class="pill yellow">${x.percent}%</span></div><h3 style="margin-top:16px">${esc(x.lead?.name||'Lead not assigned')}</h3><p class="sub">RG Lead · ${x.members.length} members</p><div class="big">${money(x.collected)}</div><p class="sub">Target ${money(x.target)} · Remaining ${money(Math.max(0,x.target-x.collected))}</p><div class="progress"><i style="width:${x.percent}%"></i></div><div class="detail-list" style="margin-top:14px"><div class="detail-row"><span>Target month</span><strong>${formatDate('2026-12')}</strong></div><div class="detail-row"><span>Members</span><strong>${x.members.length}</strong></div></div></article>`).join('')}</div>`;
+  v.innerHTML=`<p class="muted rg-hint">Select an RG card to view member donations for ${formatDate(rows[0]?.month,{monthName:true})}.</p><div class="grid">${rows.map(x=>`<article class="card rg-card" data-rg-card="${x.rg}" tabindex="0" role="button" aria-label="View RG ${x.rg} member donations"><div class="family-top"><span class="pill navy">RG ${x.rg}</span><span class="pill yellow">${x.percent}%</span></div><h3 style="margin-top:16px">${esc(x.lead?.name||'Lead not assigned')}</h3><p class="sub">RG Lead · ${x.members.length} members</p><div class="big">${money(x.collected)}</div><p class="sub">Target ${money(x.target)} · Remaining ${money(Math.max(0,x.target-x.collected))}</p><div class="progress"><i style="width:${x.percent}%"></i></div><div class="detail-list" style="margin-top:14px"><div class="detail-row"><span>Target month</span><strong>${formatDate(x.month)}</strong></div><div class="detail-row"><span>Members</span><strong>${x.members.length}</strong></div></div><span class="rg-card-action">${canViewRgMembers(x.rg)?'View member donations':'View my donation'} <span aria-hidden="true">›</span></span></article>`).join('')}</div><div id="rgDetail"></div>`;
+  v.querySelectorAll('[data-rg-card]').forEach(card=>{
+    const open=()=>openRgDetail(Number(card.dataset.rgCard));
+    card.onclick=open;
+    card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}};
+  });
+}
+function openRgDetail(rg){
+  const data=rgData().find(x=>x.rg===rg);
+  if(!data)return;
+  const fullList=canViewRgMembers(rg);
+  const visibleMembers=fullList?data.members:data.members.filter(m=>m.member_id===D.member.member_id);
+  const memberRows=visibleMembers.map(m=>{
+    const entries=D.donations.filter(d=>d.month===data.month&&Number(d.rg)===rg&&d.member_id===m.member_id);
+    const total=entries.reduce((a,d)=>a+Number(d.amount||0),0);
+    return{m,total,count:entries.length,share:data.collected?Math.round(total/data.collected*1000)/10:0};
+  }).sort((a,b)=>b.total-a.total||a.m.name.localeCompare(b.m.name));
+  const memberTotal=memberRows.reduce((a,x)=>a+x.total,0);
+  const otherTotal=fullList?data.collected-memberTotal:0;
+  const detail=$('#rgDetail');
+  detail.innerHTML=`<div class="sheet-backdrop rg-backdrop" id="rgBackdrop"><section class="rg-modal" role="dialog" aria-modal="true" aria-labelledby="rgDetailTitle">
+    <div class="sheet-head"><div><p class="kpi-label">RG ${rg} · ${formatDate(data.month,{monthName:true})}</p><h2 id="rgDetailTitle">${fullList?'Member donations':'My donation'}</h2><p class="sub">Lead ${esc(data.lead?.name||'Not assigned')} · ${data.members.length} members</p></div><button id="closeRg" aria-label="Close RG member donations">×</button></div>
+    <div class="rg-summary"><div><span>RG collected</span><strong>${money(data.collected)}</strong></div><div><span>Target</span><strong>${money(data.target)}</strong></div><div><span>Remaining</span><strong>${money(Math.max(0,data.target-data.collected))}</strong></div></div>
+    ${fullList?searchBox('rgSearch','Search member name or ID'):''}
+    <div id="rgMemberList"></div>
+    <div class="rg-total-row"><span>${fullList?'Total shown':'Your donation'}</span><strong>${money(fullList?data.collected:memberTotal)}</strong></div>
+    ${fullList?'':'<p class="sub">Other members individual donations are private. RG total is shown above.</p>'}
+  </section></div>`;
+  const draw=()=>{
+    const q=($('#rgSearch')?.value||'').toLowerCase();
+    const rows=memberRows.filter(x=>JSON.stringify(x.m).toLowerCase().includes(q));
+    $('#rgMemberList').innerHTML=`<div class="table-wrap rg-table-wrap"><table><thead><tr><th>Member</th><th>Role</th><th>Entries</th><th>Share</th><th>Donation</th></tr></thead><tbody>${rows.map(x=>`<tr><td><div class="member-cell"><div class="avatar-initials">${esc(initials(x.m.name))}</div><div><strong>${esc(x.m.name)}</strong><small>${esc(x.m.member_id)}</small></div></div></td><td>${esc(x.m.title||x.m.role)}${x.m.rg_lead?'<small>RG Lead</small>':''}</td><td>${x.count}</td><td>${x.share}%</td><td><strong>${money(x.total)}</strong></td></tr>`).join('')}${fullList&&otherTotal!==0&&!q?`<tr><td><strong>Other RG collection</strong><small>Former or external donations assigned to RG ${rg}</small></td><td>Not a current member</td><td></td><td>${data.collected?Math.round(otherTotal/data.collected*1000)/10:0}%</td><td><strong>${money(otherTotal)}</strong></td></tr>`:''}</tbody></table></div>${rows.length?'':'<div class="empty"><strong>No members found</strong>Try a different search.</div>'}`;
+  };
+  draw();
+  if($('#rgSearch'))$('#rgSearch').oninput=draw;
+  const close=()=>{detail.innerHTML='';};
+  $('#closeRg').onclick=close;
+  $('#rgBackdrop').addEventListener('click',e=>{if(e.target.id==='rgBackdrop')close();});
+  $('#closeRg').focus();
 }
 
 function familyMatchesFilter(f){
@@ -476,31 +522,65 @@ const RECORD_CONFIG={
   'Blood Appeals':{kind:'blood',intro:'Anyone in the organisation can submit a blood appeal. Attendant contact stays restricted by role.',labels:['Patient name and blood group','Disease or reason, hospital, city, attendant name and contact','Month','Status'],defaults:['','','','Open']},
   'HR and Buffer':{kind:'hr',intro:'Track new member inductions, Buffer progress and completed tenure.',labels:['Member or applicant name','Induction and Buffer progress details','Month','Status'],defaults:['','','','Buffer']},
   'Graphics Calendar':{kind:'graphics',intro:'Plan Friday donation appeals, monthly targets and ready checks one day before sharing.',labels:['Graphic title','Sharing plan and ready check details','Month','Status'],defaults:['','','','Planned']},
-  'Notices and Events':{kind:'notice',intro:'Chapter announcements, meetings and events for members.',labels:['Notice or event title','Details','Month','Status'],defaults:['','','','Published']}
+  'Notices and Events':{kind:'notice',intro:'Chapter announcements, meetings and events for members.',labels:['Announcement title','Message','Date','Status'],defaults:['','','','Published']}
 };
 function recordSection(kind,title,labels){
-  return `<div class="section-head"><div><h2>${esc(title)} records</h2><p>Saved records appear below with DD/MM/YYYY dates.</p></div></div>
+  const isNotice=kind==='notice';
+  const canAdd=!isNotice||D.permissions.admin;
+  const addTitle=isNotice?'Add announcement':'Add record';
+  return `<div class="section-head"><div><h2>${esc(isNotice?'Announcements and events':title+' records')}</h2><p>${isNotice?'Latest chapter announcements appear here and on the dashboard.':'Saved records appear below with DD/MM/YYYY dates.'}</p></div>${canAdd?`<button class="action" id="showRecordForm">${addTitle}</button>`:''}</div>
   <div id="recordList" class="grid"></div>
-  <section class="card" style="margin-top:16px"><h3>Add record</h3><div class="form-grid">
-    <label class="field"><span>${esc(labels[0])}</span><input id="rt"></label>
-    <label class="field"><span>${esc(labels[2])}</span><input id="rm" type="month" min="2026-12"></label>
-    <label class="field full"><span>${esc(labels[1])}</span><textarea id="rb"></textarea></label>
-    <label class="field"><span>${esc(labels[3])}</span><input id="rs"></label>
-  </div><p id="rmsg" class="message"></p><button class="action" id="saveRecord" style="margin-top:16px">Save record</button></section>`;
+  ${canAdd?`<section class="card record-form-card hidden" id="recordFormCard" style="margin-top:16px"><h3 id="recordFormTitle">${addTitle}</h3><p class="sub">${isNotice?'Admins only. Published announcements are visible to all members. Draft announcements stay Admin only.':''}</p><div class="form-grid">
+    <label class="field"><span>${esc(labels[0])}</span><input id="rt" placeholder="${isNotice?'Announcement title':''}"></label>
+    <label class="field"><span>${isNotice?'Date':esc(labels[2])}</span><input id="rm" type="${isNotice?'date':'month'}" min="${isNotice?'2026-12-01':'2026-12'}"></label>
+    <label class="field full"><span>${esc(labels[1])}</span><textarea id="rb" placeholder="${isNotice?'Write the announcement message':''}"></textarea></label>
+    <label class="field"><span>${esc(labels[3])}</span>${isNotice?'<select id="rs"><option>Published</option><option>Draft</option></select>':`<input id="rs">`}</label>
+  </div><p id="rmsg" class="message"></p><div class="form-actions"><button class="action" id="saveRecord">${isNotice?'Publish announcement':'Save record'}</button><button class="secondary" id="cancelRecord">Cancel</button></div></section>`:''}`;
 }
 function drawRecords(kind){
-  const rows=recordsOf(kind);
-  $('#recordList').innerHTML=rows.map(r=>`<article class="card record-card"><div class="family-top"><span class="pill">${esc(cleanText(r.status||'Record'))}</span><span class="sub">${formatDate(r.month)}</span></div><h3>${esc(cleanText(r.title))}</h3><p>${esc(cleanText(r.body))}</p></article>`).join('')||'<div class="card empty"><strong>No records yet</strong>Add the first record below.</div>';
+  let rows=recordsOf(kind);
+  if(kind==='notice'&&!D.permissions.admin)rows=rows.filter(r=>String(r.status||'Published').toLowerCase()!=='draft');
+  $('#recordList').innerHTML=rows.map(r=>`<article class="card record-card"><div class="family-top"><span class="pill ${String(r.status||'').toLowerCase()==='draft'?'yellow':'green'}">${esc(cleanText(r.status||'Record'))}</span><span class="sub">${formatDate(r.month)}</span></div><h3>${esc(cleanText(r.title))}</h3><p>${esc(cleanText(r.body))}</p>${kind==='notice'&&D.permissions.admin?`<div class="record-actions"><button class="secondary" data-edit-notice="${esc(r.id)}">Edit</button><button class="secondary danger" data-delete-notice="${esc(r.id)}">Delete</button></div>`:''}</article>`).join('')||'<div class="card empty"><strong>No announcements yet</strong>New announcements will appear here.</div>';
+  document.querySelectorAll('[data-edit-notice]').forEach(b=>b.onclick=()=>{
+    const r=recordsOf('notice').find(x=>x.id===b.dataset.editNotice);if(!r)return;
+    $('#recordFormCard').classList.remove('hidden');
+    $('#recordFormTitle').textContent='Edit announcement';
+    $('#saveRecord').textContent='Save announcement';
+    $('#saveRecord').dataset.recordId=r.id;
+    $('#rt').value=r.title||'';$('#rb').value=r.body||'';
+    $('#rm').value=/^\d{4}-\d{2}-\d{2}$/.test(r.month||'')?r.month:(/^\d{4}-\d{2}$/.test(r.month||'')?r.month+'-01':'');
+    $('#rs').value=String(r.status||'Published').toLowerCase()==='draft'?'Draft':'Published';
+    $('#recordFormCard').scrollIntoView({behavior:'smooth',block:'start'});
+  });
+  document.querySelectorAll('[data-delete-notice]').forEach(b=>b.onclick=async()=>{
+    if(!confirm('Delete this announcement?'))return;
+    try{await api('/api/record-delete',{id:b.dataset.deleteNotice});D=await api('/api/bootstrap');renderNav();render();toast('Announcement deleted.');}
+    catch(e){toast(e.message);}
+  });
 }
 function bindRecordForm(v,kind){
   drawRecords(kind);
+  const form=$('#recordFormCard');
+  if(!form)return;
+  $('#showRecordForm').onclick=()=>{
+    form.classList.remove('hidden');
+    $('#recordFormTitle').textContent=kind==='notice'?'Add announcement':'Add record';
+    $('#saveRecord').textContent=kind==='notice'?'Publish announcement':'Save record';
+    delete $('#saveRecord').dataset.recordId;
+    $('#rt').value='';$('#rb').value='';const kp=karachiParts();$('#rm').value=kind==='notice'?`${kp.year}-${kp.month}-${kp.day}`:currentMonth();
+    if(kind==='notice')$('#rs').value='Published';
+    form.scrollIntoView({behavior:'smooth',block:'start'});$('#rt').focus();
+  };
+  $('#cancelRecord').onclick=()=>form.classList.add('hidden');
   $('#saveRecord').onclick=async()=>{
     try{
-      await api('/api/record',{kind,title:$('#rt').value,body:$('#rb').value,month:$('#rm').value,status:$('#rs').value});
-      D=await api('/api/bootstrap');renderNav();render();toast('Record saved.');
+      if(kind==='notice'&&(!$('#rt').value.trim()||!$('#rb').value.trim()||!$('#rm').value))throw new Error('Title, message and date are required.');
+      await api('/api/record',{id:$('#saveRecord').dataset.recordId||undefined,kind,title:$('#rt').value,body:$('#rb').value,month:$('#rm').value,status:$('#rs').value});
+      D=await api('/api/bootstrap');renderNav();render();toast(kind==='notice'?'Announcement saved.':'Record saved.');
     }catch(e){$('#rmsg').textContent=e.message;$('#rmsg').className='message error-text';}
   };
 }
+
 function renderRecords(v){
   const cfg=RECORD_CONFIG[page]||RECORD_CONFIG['Notices and Events'];
   let extra='';
