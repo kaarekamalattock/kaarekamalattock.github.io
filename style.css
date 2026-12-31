@@ -420,7 +420,6 @@ html.dark .login-panel{background:radial-gradient(circle at 85% 8%,rgba(46,163,2
 .search-wrap input{min-height:46px}
 .count-badge{line-height:1}
 .section-head{margin-top:30px}
-.table-wrap{overflow:auto;overscroll-behavior:contain}
 th{position:sticky;top:0;z-index:2;padding-top:13px;padding-bottom:13px}
 td{font-size:14px;line-height:1.5}
 tbody tr:nth-child(even){background:rgba(246,249,252,.55)}
@@ -600,3 +599,52 @@ html.dark .notification-item.unread{background:rgba(235,182,25,.13)}
 td .member-cell{align-items:center}
 td .member-name{font-size:15px}
 @media(max-width:620px){.member-cell{gap:12px}.member-cell .avatar-initials{width:48px;height:48px;flex-basis:48px}.member-name{font-size:16px}}
+
+/* Whole-page vertical scrolling over tables and lists */
+html,body{overflow-x:hidden;overflow-x:clip}
+.table-wrap,.rg-table-wrap{max-height:none;overflow-x:auto;overflow-y:visible;overscroll-behavior-x:contain;overscroll-behavior-y:auto}
+.table-wrap table,.rg-table-wrap table{max-height:none}
+@media(min-width:1101px){
+  .table-wrap,.rg-table-wrap{overflow:visible;overscroll-behavior:auto}
+  .table-wrap table,.rg-table-wrap table,.member-progress-table,.rg-member-table{min-width:0}
+  .table-wrap th,.rg-table-wrap th{position:sticky;top:0;z-index:3}
+}
+@media(max-width:1100px){
+  .table-wrap th,.rg-table-wrap th{position:static}
+}
+
+/* RG Donation cards aligned rows */
+.rg-grid{align-items:stretch}
+.rg-card{display:flex;flex-direction:column;height:100%;min-height:100%;container-type:inline-size}
+.rg-card-badges{min-height:24px;align-items:center}
+.rg-lead-name{min-height:2.5em;margin:16px 0 0;font-size:18px;line-height:1.25;overflow-wrap:break-word}
+.rg-lead-meta{min-height:22px;margin:7px 0 0;line-height:1.45}
+.rg-amount{display:flex;align-items:center;min-height:44px;margin-top:8px;font-size:clamp(25px,11cqw,34px);line-height:1.12;letter-spacing:-.03em;white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+.rg-target-line{min-height:44px;margin:8px 0 0;line-height:1.5}
+.rg-progress{margin-top:14px}
+.rg-card-footer{margin-top:auto;padding-top:14px}
+.rg-card-footer .detail-list{margin-top:0}
+.rg-card-footer .rg-card-action{margin-top:16px}
+@media(max-width:620px){
+  .rg-lead-name,.rg-lead-meta,.rg-target-line{min-height:0}
+  .rg-amount{min-height:40px;font-size:clamp(28px,9vw,34px)}
+}
+
+/* Families cards aligned rows */
+.family-card{height:100%;min-height:100%;gap:0}
+.family-card .family-top{min-height:26px;align-items:center;gap:8px;flex-wrap:nowrap}
+.family-card .family-top .pill{flex:0 0 auto;min-height:24px;padding:5px 8px;font-size:11px;line-height:1;white-space:nowrap}
+.family-card .family-top .status-pill{margin-left:auto;text-align:center}
+.family-card h3{display:flex;align-items:flex-start;min-height:2.36em;margin-top:16px;line-height:1.18;overflow-wrap:break-word;word-break:normal}
+.family-meta{min-height:3em;margin:8px 0 0;line-height:1.5;overflow-wrap:break-word}
+.family-details{margin-top:16px;padding-top:14px;gap:10px}
+.family-details .family-detail-row{display:grid;grid-template-columns:minmax(104px,auto) minmax(0,1fr);align-items:start;column-gap:16px;min-height:22px}
+.family-detail-label{color:var(--dim);line-height:1.45;overflow-wrap:break-word}
+.family-detail-value{min-width:0;text-align:right;line-height:1.45;overflow-wrap:break-word;word-break:normal;font-variant-numeric:tabular-nums}
+.family-details .family-address-row{min-height:44px}
+@media(max-width:620px){
+  .family-card h3{min-height:0}
+  .family-meta{min-height:0}
+  .family-details .family-address-row{min-height:0}
+  .family-details .family-detail-row{grid-template-columns:minmax(96px,auto) minmax(0,1fr);column-gap:12px}
+}
