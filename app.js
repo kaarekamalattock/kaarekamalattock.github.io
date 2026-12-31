@@ -559,7 +559,7 @@ function renderRozgaar(v){
 
 function renderAudit(v){
   const items=auditItems();
-  v.innerHTML=`<div class="grid">${items.map(x=>`<article class="card audit-card ${x.count?'action-needed':''}"><div class="family-top"><h3>${esc(x.title)}</h3>${statusPill(x.count?'Action needed':'Clear')}</div><div class="big">${x.count}</div><p class="sub">${esc(x.detail)}</p><p class="sub">Checked for ${formatDate(currentMonth())}</p></article>`).join('')}</div><p class="muted">Major checks only. Minor legacy gaps are not shown in Audit.</p>`;
+  v.innerHTML=`<div class="grid audit-grid">${items.map(x=>`<article class="card audit-card ${x.count?'action-needed':''}"><div class="family-top audit-top"><h3>${esc(x.title)}</h3>${statusPill(x.count?'Action needed':'Clear')}</div><div class="big audit-count">${x.count}</div><p class="sub audit-detail">${esc(x.detail)}</p><p class="sub audit-checked">Checked for ${formatDate(currentMonth())}</p></article>`).join('')}</div><p class="muted">Major checks only. Minor legacy gaps are not shown in Audit.</p>`;
 }
 function renderReminders(v){
   const items=reminderItems();
@@ -571,7 +571,7 @@ function renderImport(v){
     <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Finance sheet</h3><p class="sub">Donations update from December 2026 onward. Summary rows are excluded and duplicate records are checked.</p><div class="detail-list"><div class="detail-row"><span>Donation records</span><strong>${D.donations.length}</strong></div><div class="detail-row"><span>Total</span><strong>${money(totals().don)}</strong></div></div></article>
     <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Operations sheet</h3><p class="sub">Rashan delivery updates from December 2026 onward.</p><div class="detail-list"><div class="detail-row"><span>Rashan records</span><strong>${D.rashan.length}</strong></div></div></article>
     <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Verification sheet</h3><p class="sub">Families update with Rashan and Rozgaar kept separate.</p><div class="detail-list"><div class="detail-row"><span>Families</span><strong>${D.families.length}</strong></div></div></article>
-  </div><section class="card" style="margin-top:16px"><h3>Sync schedule</h3><p class="sub">The three approved sheets are checked daily at 08:15. Unmatched names are reported for Admin review and are not guessed.</p><button id="refreshData" class="action">Refresh portal data</button></section>`;
+  </div><section class="card" style="margin-top:16px"><h3>Sync schedule</h3><p class="sub">The three approved sheets are checked daily at 11:00 PM PKT. Unmatched names are reported for Admin review and are not guessed.</p><button id="refreshData" class="action">Refresh portal data</button></section>`;
   $('#refreshData').onclick=async()=>{D=await api('/api/bootstrap');rememberNotifications();updateNotificationBadges();renderNav();render();toast('Portal data refreshed.');};
 }
 function renderReadiness(v){
@@ -583,7 +583,7 @@ function renderReadiness(v){
     ['Audit',true,'Major checks only'],
     ['Expenses and Chapter Backup',D.expenses.length>0,D.expenses.length?`${D.expenses.length} expense records`:'Expenses sheet still needed for final backup']
   ];
-  v.innerHTML=`<div class="grid">${checks.map(x=>`<article class="card"><div class="family-top"><h3>${esc(x[0])}</h3>${statusPill(x[1]?'Ready':'Pending')}</div><p class="sub">${esc(x[2])}</p><p class="sub">Checked ${formatDate(new Date())}</p></article>`).join('')}</div>`;
+  v.innerHTML=`<div class="grid readiness-grid">${checks.map(x=>`<article class="card readiness-card"><div class="family-top readiness-top"><h3>${esc(x[0])}</h3>${statusPill(x[1]?'Ready':'Pending')}</div><p class="sub readiness-detail">${esc(x[2])}</p><p class="sub readiness-checked">Checked ${formatDate(new Date())}</p></article>`).join('')}</div>`;
 }
 function renderProfile(v){
   const m=D.member;

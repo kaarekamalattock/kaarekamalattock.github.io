@@ -738,3 +738,23 @@ td .pill,td .status-pill{vertical-align:middle}
   .form-actions button,.record-actions button{flex:1 1 auto}
   .member-progress-table td:first-child{min-width:0}
 }
+
+/* Readiness, audit and checklist card alignment */
+.readiness-grid,.audit-grid{align-items:stretch}
+.readiness-card,.audit-card{height:100%;min-height:100%;gap:0}
+.readiness-top,.audit-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:12px;min-height:47px}
+.readiness-top h3,.audit-top h3{display:flex;align-items:flex-start;min-height:2.56em;margin:0;line-height:1.28;overflow-wrap:break-word;word-break:normal}
+.readiness-top .pill,.readiness-top .status-pill,.audit-top .pill,.audit-top .status-pill{margin-top:1px;white-space:nowrap;flex:0 0 auto}
+.readiness-detail{min-height:44px;margin:14px 0 0;line-height:1.55;overflow-wrap:break-word}
+.readiness-checked{margin-top:auto;padding-top:14px;line-height:1.45}
+.audit-count{display:flex;align-items:center;min-height:48px;margin-top:10px}
+.audit-detail{min-height:66px;margin:8px 0 0;line-height:1.55;overflow-wrap:break-word}
+.audit-checked{margin-top:auto;padding-top:14px;line-height:1.45}
+.checklist{align-items:stretch}
+.check-item{height:100%;min-height:64px;line-height:1.4}
+@media(max-width:620px){
+  .readiness-top,.audit-top{min-height:0}
+  .readiness-top h3,.audit-top h3{min-height:0}
+  .readiness-detail,.audit-detail{min-height:0}
+  .check-item{min-height:56px}
+}
