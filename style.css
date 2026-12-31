@@ -777,3 +777,25 @@ td .pill,td .status-pill{vertical-align:middle}
   .my-donation-amount{display:block;border-top:0;padding-top:0;text-align:center}
   .my-donation-amount span{margin-top:6px}
 }
+
+/* Members card row alignment */
+.member-card .member-name{min-height:2.64em}
+.member-card .member-role{min-height:2.9em}
+.member-card .member-badges{min-height:26px;flex-wrap:nowrap}
+.member-card .detail-list{min-height:70px;margin-top:auto;padding-top:16px;border-top:1px solid var(--border);align-content:start}
+.member-card .member-detail-row{grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px;min-height:22px;padding:0;border-bottom:0}
+.member-card .member-detail-row>span{white-space:nowrap}
+.member-card .member-date,.member-card .member-phone{white-space:nowrap;overflow-wrap:normal;word-break:normal;text-align:right;font-variant-numeric:tabular-nums}
+.member-progress-table .member-name{min-height:2.64em}
+.member-progress-table .member-date-cell{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:620px){
+  .member-card .member-name,.member-card .member-role{min-height:0}
+  .member-card .member-badges{flex-wrap:wrap}
+  .member-card .detail-list{min-height:0}
+  .member-progress-table .member-name{min-height:0}
+}
+@media(max-width:380px){
+  .member-card .member-detail-row{grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
+  .member-card .member-detail-row>span{font-size:13px}
+  .member-card .member-date,.member-card .member-phone{font-size:13.5px}
+}
