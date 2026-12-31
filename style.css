@@ -585,3 +585,18 @@ html.dark .notification-item.unread{background:rgba(235,182,25,.13)}
   .notification-panel{max-height:92svh;border-radius:24px 24px 18px 18px;padding:20px 16px}
   .mobile-topbar .bell-badge{border-color:var(--navy)}
 }
+
+
+/* Member identity alignment */
+.member-card{display:flex;flex-direction:column;height:100%;min-height:100%}
+.member-cell{display:flex;align-items:flex-start;gap:14px;min-width:0;width:100%}
+.member-cell .avatar-initials{width:52px;height:52px;flex:0 0 52px;margin-top:1px}
+.member-identity{display:grid;gap:3px;min-width:0;flex:1 1 auto;align-content:start}
+.member-name{display:block;font-size:17px;line-height:1.32;font-weight:700;overflow-wrap:break-word;word-break:normal}
+.member-id{display:block;color:var(--dim);font-size:12.5px;line-height:1.35;font-weight:600;letter-spacing:.01em;white-space:nowrap}
+.member-role{display:block;margin-top:5px;color:var(--dim);font-size:14px;line-height:1.45;overflow-wrap:break-word}
+.member-badges{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 0!important}
+.member-card .detail-list{margin-top:auto;padding-top:16px}
+td .member-cell{align-items:center}
+td .member-name{font-size:15px}
+@media(max-width:620px){.member-cell{gap:12px}.member-cell .avatar-initials{width:48px;height:48px;flex-basis:48px}.member-name{font-size:16px}}
