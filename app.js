@@ -111,17 +111,24 @@ function setThemeIcons(){
   $('#themeBtn').innerHTML=`<svg viewBox="0 0 24 24">${dark?ICONS.Sun:ICONS.Moon}</svg>`;
   $('#themeBtn2').innerHTML=`<svg viewBox="0 0 24 24">${dark?ICONS.Sun:ICONS.Moon}</svg>`;
 }
+const BELL_SVG='<svg class="bell-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>';
+function setBellIcons(){
+  for(const id of ['#bellBtn','#bellBtn2']){
+    const btn=$(id);if(!btn)continue;
+    btn.querySelectorAll('svg').forEach(svg=>svg.remove());
+    btn.insertAdjacentHTML('afterbegin',BELL_SVG);
+  }
+}
 function toggleTheme(){
   document.documentElement.classList.toggle('dark');
   localStorage.setItem('kk-portal-theme',document.documentElement.classList.contains('dark')?'dark':'light');
-  $('#bellBtn').insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24">${ICONS.Reminders}</svg>`);
-$('#bellBtn2').insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24">${ICONS.Reminders}</svg>`);
-setThemeIcons();
+  setThemeIcons();
 }
 $('#showPw').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Eye}</svg>`;
 document.querySelector('.shield').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Shield}</svg>`;
 $('#logoutBtn').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Logout}</svg>`;
 $('#logoutBtn2').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Logout}</svg>`;
+setBellIcons();
 setThemeIcons();
 $('#themeBtn').onclick=toggleTheme;
 $('#themeBtn2').onclick=toggleTheme;

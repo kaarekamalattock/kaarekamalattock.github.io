@@ -560,8 +560,8 @@ html.dark button.danger:hover{background:rgba(180,35,24,.18)}
 
 /* Announcement notifications */
 .side-actions{display:flex;align-items:center;gap:8px}
-.bell-btn{position:relative;flex:0 0 auto}
-.bell-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bell-btn{position:relative;flex:0 0 auto;color:#fff}
+.bell-btn svg.bell-icon{display:block;width:20px;height:20px;fill:none;stroke:currentColor;color:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bell-badge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border:2px solid var(--navy);border-radius:999px;background:var(--yellow);color:#17324a;display:grid;place-items:center;font-size:10px;font-weight:800;line-height:1}
 .notification-backdrop{align-items:flex-start;justify-content:flex-end;padding:18px;z-index:65}
 .notification-panel{width:min(460px,100%);max-height:calc(100svh - 36px);overflow-y:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:24px;padding:22px;box-shadow:0 28px 70px rgba(0,0,0,.28)}
