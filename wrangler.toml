@@ -1,0 +1,8 @@
+name = "kaar-e-kamal-attock-api"
+main = "worker.js"
+compatibility_date = "2026-12-31"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kaar-e-kamal-attock"
+database_id = "2d87baa7-5184-4a44-a303-1c8c10915492"
