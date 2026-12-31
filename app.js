@@ -103,7 +103,8 @@ function sanitizeBootstrap(d){
   const rashanPrivileged=!!(d.permissions?.admin||d.permissions?.operations);
   const monthlySource=Array.isArray(d.rashan_monthly)?d.rashan_monthly:(Array.isArray(d.rashan_summary?.monthly)?d.rashan_summary.monthly:[]);
   d.rashan_monthly=monthlySource.filter(x=>/^\d{4}-\d{2}$/.test(String(x?.month||''))).map(x=>({month:x.month,delivered_families:Math.max(0,Number(x.delivered_families||0))})).sort((a,b)=>b.month.localeCompare(a.month));
-  d.rashan_summary={monthly:d.rashan_monthly,...(rashanPrivileged||d.permissions?.audit?{pending_current_month:Number(d.rashan_summary?.pending_current_month||0),missing_status_current_month:Number(d.rashan_summary?.missing_status_current_month||0)}:{})};
+  d.rashan_summary={monthly:d.rashan_monthly,...(rashanPrivileged||d.permissions?.audit?{pending_current_month:Number(d.rashan_summary?.pending_current_month||0),missing_status_current_month:Number(d.rashan_summary?.missing_status_current_month||0),new_families_unverified_current_month:Number(d.rashan_summary?.new_families_unverified_current_month||0),finance_pending_current_month:Number(d.rashan_summary?.finance_pending_current_month||0)}:{})};
+  if(!d.permissions?.finance&&d.settings){d.settings=Object.fromEntries(Object.entries(d.settings).filter(([k])=>k.startsWith(`rg${d.member?.rg}_target_`)));}
   if(!rashanPrivileged&&Array.isArray(d.rashan)){
     const me=String(d.member?.name||'').toLowerCase(),myId=String(d.member?.member_id||'').toLowerCase();
     d._ownRashanAssignments=d.rashan.filter(r=>{
@@ -314,8 +315,8 @@ function auditItems(){
   return [
     {title:'Rashan not delivered after the 2nd',count:day>2?pending:0,detail:`Monthly rashan delivery for ${formatDate(month,{monthName:true})}`},
     {title:'Operations sheet not completed',count:rashanPrivileged()?D.rashan.filter(r=>r.month===month&&!r.status).length:Number(D.rashan_summary?.missing_status_current_month||0),detail:'Delivery status still missing in Operations record'},
-    {title:'New verified families data not uploaded',count:D.families.filter(f=>String(f.addition_month||'').startsWith(month)&&!f.verified_on).length,detail:'Verification data for new families this month'},
-    {title:'Finance clearance pending at the 5th',count:day>=5?D.expenses.filter(e=>e.month===month&&String(e.category||'').toLowerCase().includes('pending')).length:0,detail:'Finance clearance due by the 5th of the month'}
+    {title:'New verified families data not uploaded',count:canSeeFamilyDetails()?D.families.filter(f=>String(f.addition_month||'').startsWith(month)&&!f.verified_on).length:Number(D.rashan_summary?.new_families_unverified_current_month||0),detail:'Verification data for new families this month'},
+    {title:'Finance clearance pending at the 5th',count:day>=5?(D.permissions.finance?D.expenses.filter(e=>e.month===month&&String(e.category||'').toLowerCase().includes('pending')).length:Number(D.rashan_summary?.finance_pending_current_month||0)):0,detail:'Finance clearance due by the 5th of the month'}
   ];
 }
 function badgeFor(p){
@@ -689,7 +690,7 @@ const RECORD_CONFIG={
 };
 function recordSection(kind,title,labels){
   const isNotice=kind==='notice';const isBlood=kind==='blood';
-  const canAdd=!isNotice||D.permissions.admin;
+  const canAdd=isNotice?D.permissions.admin:isBlood?true:kind==='hr'?D.permissions.hr:kind==='graphics'?D.permissions.graphics:kind==='rozgaar'?(D.permissions.admin||D.permissions.documentation||isRozgaarLead()):D.permissions.admin;
   const addTitle=isNotice?'Add announcement':isBlood?'Add blood appeal':'Add record';
   return `<div class="section-head"><div><h2>${esc(isNotice?'Announcements and events':title+' records')}</h2><p>${isNotice?'Latest chapter announcements appear here and on the dashboard.':'Saved records appear below with DD/MM/YYYY dates.'}</p></div>${canAdd?`<button class="action" id="showRecordForm">${addTitle}</button>`:''}</div>
   <div id="recordList" class="grid"></div>
@@ -717,7 +718,7 @@ function recordSection(kind,title,labels){
 function drawRecords(kind){
   let rows=recordsOf(kind);
   if(kind==='notice'&&!D.permissions.admin)rows=rows.filter(r=>String(r.status||'Published').toLowerCase()!=='draft');
-  $('#recordList').innerHTML=rows.map(r=>{const canManage=kind==='notice'?D.permissions.admin:kind==='blood'&&(D.permissions.admin||D.permissions.bdd||r.owner_id===D.member.member_id);const emptyText=kind==='notice'?'No announcements yet':kind==='blood'?'No blood appeals yet':'No records yet';return `<article class="card record-card"><div class="family-top"><span class="pill ${String(r.status||'').toLowerCase()==='draft'?'yellow':'green'}">${esc(cleanText(r.status||'Record'))}</span><span class="sub">${formatDate(r.month)}</span></div><h3>${esc(cleanText(r.title))}</h3><p>${esc(cleanText(r.body))}</p>${canManage?`<div class="record-actions"><button class="secondary" data-edit-record="${esc(r.id)}">Edit</button><button class="secondary danger" data-delete-record="${esc(r.id)}">Delete</button></div>`:''}</article>`;}).join('')||`<div class="card empty"><strong>${kind==='blood'?'No blood appeals yet':'No announcements yet'}</strong>New records will appear here.</div>`;
+  $('#recordList').innerHTML=rows.map(r=>{const canManage=kind==='notice'?D.permissions.admin:kind==='blood'?(D.permissions.admin||D.permissions.bdd||r.owner_id===D.member.member_id):kind==='hr'?D.permissions.hr:kind==='graphics'?D.permissions.graphics:kind==='rozgaar'?(D.permissions.admin||D.permissions.documentation||isRozgaarLead()):D.permissions.admin;const emptyText=kind==='notice'?'No announcements yet':kind==='blood'?'No blood appeals yet':'No records yet';return `<article class="card record-card"><div class="family-top"><span class="pill ${String(r.status||'').toLowerCase()==='draft'?'yellow':'green'}">${esc(cleanText(r.status||'Record'))}</span><span class="sub">${formatDate(r.month)}</span></div><h3>${esc(cleanText(r.title))}</h3><p>${esc(cleanText(r.body))}</p>${canManage?`<div class="record-actions"><button class="secondary" data-edit-record="${esc(r.id)}">Edit</button><button class="secondary danger" data-delete-record="${esc(r.id)}">Delete</button></div>`:''}</article>`;}).join('')||`<div class="card empty"><strong>${kind==='blood'?'No blood appeals yet':'No announcements yet'}</strong>New records will appear here.</div>`;
   document.querySelectorAll('[data-edit-record]').forEach(b=>b.onclick=()=>{
     const r=recordsOf(kind).find(x=>x.id===b.dataset.editRecord);if(!r)return;
     $('#recordFormCard').classList.remove('hidden');
@@ -738,8 +739,8 @@ function drawRecords(kind){
     $('#recordFormCard').scrollIntoView({behavior:'smooth',block:'start'});
   });
   document.querySelectorAll('[data-delete-record]').forEach(b=>b.onclick=async()=>{
-    if(!confirm(kind==='blood'?'Delete this blood appeal?':'Delete this announcement?'))return;
-    try{await api('/api/record-delete',{id:b.dataset.deleteRecord});D=sanitizeBootstrap(await api('/api/bootstrap'));rememberNotifications();updateNotificationBadges();renderNav();render();toast(kind==='blood'?'Blood appeal deleted.':'Announcement deleted.');}
+    if(!confirm(kind==='blood'?'Delete this blood appeal?':kind==='notice'?'Delete this announcement?':'Delete this record?'))return;
+    try{await api('/api/record-delete',{id:b.dataset.deleteRecord});D=sanitizeBootstrap(await api('/api/bootstrap'));rememberNotifications();updateNotificationBadges();renderNav();render();toast(kind==='blood'?'Blood appeal deleted.':kind==='notice'?'Announcement deleted.':'Record deleted.');}
     catch(e){toast(e.message);}
   });
 }
