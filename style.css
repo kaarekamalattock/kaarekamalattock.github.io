@@ -532,3 +532,32 @@ html.dark button.danger:hover{background:rgba(180,35,24,.18)}
   .rg-summary{grid-template-columns:minmax(0,1fr)}
   .rg-table-wrap{max-height:46svh}
 }
+
+
+/* Announcement notifications */
+.side-actions{display:flex;align-items:center;gap:8px}
+.bell-btn{position:relative;flex:0 0 auto}
+.bell-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bell-badge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border:2px solid var(--navy);border-radius:999px;background:var(--yellow);color:#17324a;display:grid;place-items:center;font-size:10px;font-weight:800;line-height:1}
+.notification-backdrop{align-items:flex-start;justify-content:flex-end;padding:18px;z-index:65}
+.notification-panel{width:min(460px,100%);max-height:calc(100svh - 36px);overflow-y:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:24px;padding:22px;box-shadow:0 28px 70px rgba(0,0,0,.28)}
+.notification-panel .sheet-head{align-items:flex-start}
+.notification-panel .sheet-head h2{margin:0}
+.notification-actions{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0 10px}
+.notification-note{margin:0 0 16px;line-height:1.5}
+.notification-list{display:grid;gap:10px}
+.notification-item{width:100%;display:flex;gap:12px;text-align:left;align-items:flex-start;padding:15px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);cursor:pointer}
+.notification-item:hover{border-color:rgba(0,126,211,.45);background:var(--surface2)}
+.notification-item.unread{background:var(--yellow-soft);border-color:rgba(235,182,25,.65)}
+html.dark .notification-item.unread{background:rgba(235,182,25,.13)}
+.notification-dot{width:10px;height:10px;margin-top:6px;border-radius:50%;background:transparent;flex:0 0 auto}
+.notification-item.unread .notification-dot{background:var(--yellow);box-shadow:0 0 0 4px rgba(235,182,25,.2)}
+.notification-copy{display:grid;gap:4px;min-width:0}
+.notification-copy strong{font-size:15px}
+.notification-copy span{color:var(--dim);line-height:1.5;overflow-wrap:anywhere}
+.notification-copy small{color:var(--dim);font-weight:700}
+@media(max-width:620px){
+  .notification-backdrop{align-items:flex-end;padding:10px}
+  .notification-panel{max-height:92svh;border-radius:24px 24px 18px 18px;padding:20px 16px}
+  .mobile-topbar .bell-badge{border-color:var(--navy)}
+}

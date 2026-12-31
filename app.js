@@ -90,6 +90,7 @@ const PAGE_META={
 };
 const PAGE_ORDER=Object.keys(PAGE_META);
 let D=null,page='Dashboard',familySection='Rashan',familyFilter='All',memberRg='All',financeMonth='All',rashanFilter='All';
+let knownNotificationIds=new Set(),notificationPollTimer=null,notificationPollBusy=false;
 
 async function api(path,body){
   const r=await fetch(window.PORTAL_API+path,{
@@ -113,7 +114,9 @@ function setThemeIcons(){
 function toggleTheme(){
   document.documentElement.classList.toggle('dark');
   localStorage.setItem('kk-portal-theme',document.documentElement.classList.contains('dark')?'dark':'light');
-  setThemeIcons();
+  $('#bellBtn').insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24">${ICONS.Reminders}</svg>`);
+$('#bellBtn2').insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24">${ICONS.Reminders}</svg>`);
+setThemeIcons();
 }
 $('#showPw').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Eye}</svg>`;
 document.querySelector('.shield').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Shield}</svg>`;
@@ -148,6 +151,78 @@ function showLoading(d){
   if(d.photo){$('#loadPhoto').src=d.photo;$('#loadPhoto').classList.remove('hidden');$('#loadInitials').classList.add('hidden');}
   else{$('#loadPhoto').classList.add('hidden');$('#loadInitials').classList.remove('hidden');$('#loadInitials').textContent=initials(d.member.name);}
 }
+
+function myNotifications(){return Array.isArray(D?.notifications)?D.notifications:[];}
+function unreadNotificationCount(){return myNotifications().filter(r=>String(r.status||'').toLowerCase()==='unread').length;}
+function updateNotificationBadges(){
+  const count=unreadNotificationCount();
+  for(const id of ['#bellBadge','#bellBadge2']){const badge=$(id);if(!badge)continue;badge.textContent=count>99?'99+':String(count);badge.classList.toggle('hidden',count===0);}
+  for(const id of ['#bellBtn','#bellBtn2']){const btn=$(id);if(btn)btn.setAttribute('aria-label',count?`Notifications, ${count} unread`:'Notifications');}
+  if(D)D.unread_notifications=count;
+}
+function rememberNotifications(){knownNotificationIds=new Set(myNotifications().map(r=>r.id));}
+function renderNotifications(){
+  const rows=myNotifications(),unread=unreadNotificationCount();
+  $('#notificationSummary').textContent=unread?`${unread} unread announcement${unread===1?'':'s'}`:'All caught up';
+  $('#markAllRead').disabled=unread===0;
+  const enable=$('#enableBrowserNotifications');
+  if(!('Notification' in window)){enable.textContent='Browser notifications not supported';enable.disabled=true;}
+  else if(Notification.permission==='granted'){enable.textContent='Browser notifications enabled';enable.disabled=true;}
+  else if(Notification.permission==='denied'){enable.textContent='Browser notifications blocked';enable.disabled=true;}
+  else{enable.textContent='Enable browser notifications';enable.disabled=false;}
+  $('#notificationList').innerHTML=rows.map(r=>{const isUnread=String(r.status||'').toLowerCase()==='unread';return `<button class="notification-item ${isUnread?'unread':''}" type="button" data-notification-id="${esc(r.id)}"><span class="notification-dot" aria-hidden="true"></span><span class="notification-copy"><strong>${esc(cleanText(r.title))}</strong><span>${esc(cleanText(r.body))}</span><small>${formatDate(r.month)}${isUnread?' · Unread':''}</small></span></button>`;}).join('')||'<div class="empty"><strong>No notifications</strong>New announcements will appear here.</div>';
+  document.querySelectorAll('[data-notification-id]').forEach(btn=>btn.onclick=()=>openNotification(btn.dataset.notificationId));
+}
+function openNotifications(){renderNotifications();$('#notificationSheet').classList.remove('hidden');}
+function closeNotifications(){$('#notificationSheet').classList.add('hidden');}
+async function markNotificationRead(id){
+  const row=myNotifications().find(r=>r.id===id);
+  if(row&&String(row.status||'').toLowerCase()==='unread'){
+    await api('/api/notifications-read',{id});
+    row.status='Read';updateNotificationBadges();renderNotifications();
+  }
+}
+async function openNotification(id){
+  try{await markNotificationRead(id);}catch(e){toast(e.message);}
+  closeNotifications();page='Notices and Events';renderNav();render();window.scrollTo({top:0,behavior:'smooth'});
+}
+async function pollNotifications(){
+  if(!D||notificationPollBusy||document.hidden)return;
+  notificationPollBusy=true;
+  try{
+    const result=await api('/api/notifications');
+    const fresh=(result.notifications||[]).filter(r=>String(r.status||'').toLowerCase()==='unread'&&!knownNotificationIds.has(r.id));
+    D.notifications=result.notifications||[];
+    updateNotificationBadges();
+    if(!$('#notificationSheet').classList.contains('hidden'))renderNotifications();
+    if(fresh.length){
+      const first=fresh[0];
+      toast(fresh.length===1?`New announcement: ${cleanText(first.title)}`:`${fresh.length} new announcements`);
+      if('Notification' in window&&Notification.permission==='granted'){
+        try{new Notification(cleanText(first.title)||'Kaar-e-Kamal announcement',{body:cleanText(first.body),icon:'logo.png',tag:first.id});}catch(e){}
+      }
+    }
+    rememberNotifications();
+  }catch(e){}finally{notificationPollBusy=false;}
+}
+function startNotificationPolling(){
+  if(notificationPollTimer)clearInterval(notificationPollTimer);
+  notificationPollTimer=setInterval(pollNotifications,60000);
+}
+$('#bellBtn').onclick=openNotifications;
+$('#bellBtn2').onclick=openNotifications;
+$('#closeNotifications').onclick=closeNotifications;
+$('#notificationSheet').addEventListener('click',e=>{if(e.target.id==='notificationSheet')closeNotifications();});
+$('#markAllRead').onclick=async()=>{
+  try{await api('/api/notifications-read',{all:true});myNotifications().forEach(r=>r.status='Read');updateNotificationBadges();renderNotifications();toast('All notifications marked read.');}
+  catch(e){toast(e.message);}
+};
+$('#enableBrowserNotifications').onclick=async()=>{
+  if(!('Notification' in window))return;
+  try{const permission=await Notification.requestPermission();renderNotifications();toast(permission==='granted'?'Browser notifications enabled while the portal is open.':'Browser notifications were not enabled.');}
+  catch(e){toast('Browser notifications could not be enabled.');}
+};
+
 function enterApp(){
   $('#loading').classList.add('hidden');$('#login').classList.add('hidden');$('#app').classList.remove('hidden');
   $('#sideName').textContent=D.member.name;
@@ -157,6 +232,7 @@ function enterApp(){
   if(D.photo){$('#sidePhoto').src=D.photo;$('#sidePhoto').classList.remove('hidden');$('#sideInitials').classList.add('hidden');}
   else{$('#sidePhoto').classList.add('hidden');$('#sideInitials').classList.remove('hidden');$('#sideInitials').textContent=initials(D.member.name);}
   $('#topDate').textContent=karachiDate();
+  rememberNotifications();updateNotificationBadges();startNotificationPolling();
   renderNav();render();
 }
 async function logout(){await api('/api/logout',{}).catch(()=>{});localStorage.removeItem('token');location.reload();}
@@ -475,7 +551,7 @@ function renderImport(v){
     <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Operations sheet</h3><p class="sub">Rashan delivery updates from December 2026 onward.</p><div class="detail-list"><div class="detail-row"><span>Rashan records</span><strong>${D.rashan.length}</strong></div></div></article>
     <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Verification sheet</h3><p class="sub">Families update with Rashan and Rozgaar kept separate.</p><div class="detail-list"><div class="detail-row"><span>Families</span><strong>${D.families.length}</strong></div></div></article>
   </div><section class="card" style="margin-top:16px"><h3>Sync schedule</h3><p class="sub">The three approved sheets are checked daily at 08:15. Unmatched names are reported for Admin review and are not guessed.</p><button id="refreshData" class="action">Refresh portal data</button></section>`;
-  $('#refreshData').onclick=async()=>{D=await api('/api/bootstrap');renderNav();render();toast('Portal data refreshed.');};
+  $('#refreshData').onclick=async()=>{D=await api('/api/bootstrap');rememberNotifications();updateNotificationBadges();renderNav();render();toast('Portal data refreshed.');};
 }
 function renderReadiness(v){
   const checks=[
@@ -530,7 +606,7 @@ function recordSection(kind,title,labels){
   const addTitle=isNotice?'Add announcement':'Add record';
   return `<div class="section-head"><div><h2>${esc(isNotice?'Announcements and events':title+' records')}</h2><p>${isNotice?'Latest chapter announcements appear here and on the dashboard.':'Saved records appear below with DD/MM/YYYY dates.'}</p></div>${canAdd?`<button class="action" id="showRecordForm">${addTitle}</button>`:''}</div>
   <div id="recordList" class="grid"></div>
-  ${canAdd?`<section class="card record-form-card hidden" id="recordFormCard" style="margin-top:16px"><h3 id="recordFormTitle">${addTitle}</h3><p class="sub">${isNotice?'Admins only. Published announcements are visible to all members. Draft announcements stay Admin only.':''}</p><div class="form-grid">
+  ${canAdd?`<section class="card record-form-card hidden" id="recordFormCard" style="margin-top:16px"><h3 id="recordFormTitle">${addTitle}</h3><p class="sub">${isNotice?'Admins only. Published announcements send a notification to every active member. Draft announcements stay Admin only and send no notification.':''}</p><div class="form-grid">
     <label class="field"><span>${esc(labels[0])}</span><input id="rt" placeholder="${isNotice?'Announcement title':''}"></label>
     <label class="field"><span>${isNotice?'Date':esc(labels[2])}</span><input id="rm" type="${isNotice?'date':'month'}" min="${isNotice?'2026-12-01':'2026-12'}"></label>
     <label class="field full"><span>${esc(labels[1])}</span><textarea id="rb" placeholder="${isNotice?'Write the announcement message':''}"></textarea></label>
@@ -554,7 +630,7 @@ function drawRecords(kind){
   });
   document.querySelectorAll('[data-delete-notice]').forEach(b=>b.onclick=async()=>{
     if(!confirm('Delete this announcement?'))return;
-    try{await api('/api/record-delete',{id:b.dataset.deleteNotice});D=await api('/api/bootstrap');renderNav();render();toast('Announcement deleted.');}
+    try{await api('/api/record-delete',{id:b.dataset.deleteNotice});D=await api('/api/bootstrap');rememberNotifications();updateNotificationBadges();renderNav();render();toast('Announcement deleted.');}
     catch(e){toast(e.message);}
   });
 }
@@ -575,8 +651,8 @@ function bindRecordForm(v,kind){
   $('#saveRecord').onclick=async()=>{
     try{
       if(kind==='notice'&&(!$('#rt').value.trim()||!$('#rb').value.trim()||!$('#rm').value))throw new Error('Title, message and date are required.');
-      await api('/api/record',{id:$('#saveRecord').dataset.recordId||undefined,kind,title:$('#rt').value,body:$('#rb').value,month:$('#rm').value,status:$('#rs').value});
-      D=await api('/api/bootstrap');renderNav();render();toast(kind==='notice'?'Announcement saved.':'Record saved.');
+      const saved=await api('/api/record',{id:$('#saveRecord').dataset.recordId||undefined,kind,title:$('#rt').value,body:$('#rb').value,month:$('#rm').value,status:$('#rs').value});
+      D=await api('/api/bootstrap');rememberNotifications();updateNotificationBadges();renderNav();render();toast(kind==='notice'?($('#rs').value==='Draft'?'Draft announcement saved. Admins only.':`Announcement published and notification sent to ${saved.notifications_sent||D.members.length} members.`):'Record saved.');
     }catch(e){$('#rmsg').textContent=e.message;$('#rmsg').className='message error-text';}
   };
 }
