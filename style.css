@@ -648,3 +648,93 @@ html,body{overflow-x:hidden;overflow-x:clip}
   .family-details .family-address-row{min-height:0}
   .family-details .family-detail-row{grid-template-columns:minmax(96px,auto) minmax(0,1fr);column-gap:12px}
 }
+
+/* Full portal alignment audit */
+*,*::before,*::after{box-sizing:border-box}
+img,svg{max-width:100%}
+button,input,select,textarea{font:inherit}
+.grid,.grid-2,.grid-3{align-items:stretch}
+.grid>*,.grid-2>*,.grid-3>*{min-width:0;height:100%}
+.card{display:flex;flex-direction:column;min-width:0;overflow-wrap:break-word}
+.card h3{overflow-wrap:break-word;word-break:normal}
+.card .detail-list{margin-top:auto}
+.pill,.status-pill,.count-badge,.nav-badge{white-space:nowrap;flex:0 0 auto}
+.family-top,.section-head,.page-head,.toolbar,.form-actions,.record-actions,.notification-actions{align-items:center}
+.section-head,.page-head{gap:16px}
+.section-head>div,.page-head>div{min-width:0}
+.section-head h2,.page-head h1,.section-head p,.page-head p{overflow-wrap:break-word}
+.toolbar>*{min-width:0}
+.search-wrap{min-width:0}
+.detail-list{display:grid;gap:10px}
+.detail-row{display:grid;grid-template-columns:minmax(110px,auto) minmax(0,1fr);align-items:start;column-gap:16px;min-height:22px}
+.detail-row>span{line-height:1.45}
+.detail-row>strong{min-width:0;text-align:right;line-height:1.45;overflow-wrap:break-word;word-break:normal}
+.list-rows{display:grid}
+.list-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:16px}
+.list-row>div{min-width:0;display:grid;gap:3px}
+.list-row strong,.list-row span{overflow-wrap:break-word}
+.list-row b{white-space:nowrap;text-align:right}
+.record-card{height:100%;gap:9px}
+.record-card .family-top{min-height:26px;flex-wrap:nowrap;gap:10px}
+.record-card h3{min-height:2.56em;margin:4px 0 0;line-height:1.28}
+.record-card>p{margin:0;line-height:1.6;overflow-wrap:break-word}
+.record-card .record-actions{margin-top:auto}
+.audit-card{height:100%}
+.audit-card h3{min-height:2.56em}
+.checklist{display:grid;gap:10px}
+.check-item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:12px}
+.check-item>span{min-width:0;overflow-wrap:break-word}
+.hero-top,.hero-progress-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.hero-top>div,.hero-progress-head>div{min-width:0}
+.hero-stats{align-items:stretch}
+.hero-stat{height:100%;display:flex;flex-direction:column;justify-content:flex-start;gap:4px}
+.hero-stat span,.hero-stat small{line-height:1.4;overflow-wrap:break-word}
+.my-donation{align-items:center}
+.my-donation-copy{min-width:0}
+.my-donation-amount{white-space:nowrap}
+.bar-row{display:grid;grid-template-columns:minmax(72px,auto) minmax(0,1fr) auto;align-items:center;column-gap:12px}
+.bar-value{white-space:nowrap;text-align:right}
+.donut-wrap{align-items:center}
+.legend{display:grid;gap:8px}
+.legend span{display:flex;align-items:center;gap:8px}
+.form-grid{align-items:start}
+.field{display:grid;gap:7px;min-width:0}
+.field>span{line-height:1.35}
+.field input,.field select,.field textarea{width:100%;min-width:0}
+.field textarea{min-height:112px;resize:vertical}
+.form-actions{justify-content:flex-start}
+.form-actions button,.record-actions button{min-height:44px}
+.table-wrap,.rg-table-wrap{width:100%;max-width:100%}
+table{border-collapse:collapse}
+th,td{vertical-align:middle;text-align:left}
+th{white-space:nowrap}
+td{overflow-wrap:break-word;word-break:normal}
+td small{display:block;margin-top:3px;line-height:1.4}
+td .pill,td .status-pill{vertical-align:middle}
+.member-progress-table td:first-child{min-width:230px}
+.digital{overflow:hidden}
+.digital-top,.digital-main{align-items:center}
+.digital-grid{align-items:stretch}
+.digital-grid>div{min-width:0;height:100%}
+.digital-grid span,.digital-grid strong{display:block;overflow-wrap:break-word}
+.notification-panel .sheet-head{display:flex;justify-content:space-between;gap:14px}
+.notification-item{align-items:flex-start}
+.notification-copy{min-width:0;flex:1}
+.more-grid{align-items:stretch}
+.more-grid button{height:100%;display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left}
+#bottomNav{align-items:stretch}
+#bottomNav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;padding:7px 4px}
+#bottomNav button span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mobile-topbar{align-items:center;gap:10px}
+.mobile-topbar>div{min-width:0;flex:1}
+.mobile-topbar strong,.mobile-topbar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{display:grid;align-content:center;justify-items:start;gap:5px;min-height:120px}
+@media(max-width:620px){
+  .detail-row{grid-template-columns:minmax(96px,auto) minmax(0,1fr);column-gap:12px}
+  .record-card h3,.audit-card h3{min-height:0}
+  .hero-top,.hero-progress-head{flex-wrap:wrap}
+  .bar-row{grid-template-columns:minmax(58px,auto) minmax(0,1fr) auto;column-gap:9px}
+  .list-row{column-gap:12px}
+  .form-actions button,.record-actions button{flex:1 1 auto}
+  .member-progress-table td:first-child{min-width:0}
+}

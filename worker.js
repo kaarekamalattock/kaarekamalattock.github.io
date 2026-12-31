@@ -13,28 +13,67 @@ function publicMember(m,viewer){const o={member_id:m.member_id,name:m.name,role:
 function familyView(f,m){const privileged=isAdmin(m)||has(m,'Documentation','Operations');const o={family_no:f.family_no,label:'Family No. '+f.family_no,section:f.section,case_type:f.case_type,status:f.status,city:f.city,members_count:f.members_count,verified_label:f.verified_label,verified_on:f.verified_on,addition_month:f.addition_month};if(privileged)Object.assign(o,{registration:f.registration,exact_name:f.exact_name,address:f.address,phone:f.phone,under18:f.under18,house_status:f.house_status,income:f.income,widow:f.widow,reference_name:f.reference_name,verified_by:f.verified_by,delivery_responsibility:f.delivery_responsibility});return o;}
 
 function parseRecordData(r){try{return JSON.parse(r?.data||'{}');}catch{return{};}}
-async function syncAnnouncementNotifications(env,notice){
+function notificationKey(record){return record.kind==='notice'?'announcement_id':'appeal_id';}
+function formatNotificationDate(value){
+ const v=String(value||'');
+ const full=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(full)return `${full[3]}/${full[2]}/${full[1]}`;
+ const month=v.match(/^(\d{4})-(\d{2})/);if(month)return `${month[2]}/${month[1]}`;
+ return v;
+}
+function bloodNotificationText(record){
+ const data=typeof record.data==='string'?parseRecordData(record):(record.data||{});
+ const text=`${record.title||''} ${record.body||''}`;
+ const group=clean(data.blood_group||data.bloodGroup||(text.match(/\b(AB|A|B|O)\s*(\+|-)(?:ve)?\b/i)||[])[0]||'').replace(/\s+/g,'').toUpperCase();
+ const hospital=clean(data.hospital||(text.match(/hospital\s*[:\-]\s*([^,.;\n]+)/i)||[])[1]||'').trim();
+ const city=clean(data.city||(text.match(/city\s*[:\-]\s*([^,.;\n]+)/i)||[])[1]||'').trim();
+ const urgency=clean(data.urgency||'').trim();
+ const date=formatNotificationDate(data.date||record.month);
+ const title=`Blood donation needed${group?` - ${group}`:''}`;
+ const parts=[];
+ if(group)parts.push(`${group} blood needed`);
+ if(hospital)parts.push(`Hospital: ${hospital}`);
+ if(city)parts.push(`City: ${city}`);
+ if(date)parts.push(`Date: ${date}`);
+ if(urgency)parts.push(`Urgency: ${urgency}`);
+ parts.push('Open Blood Appeals in the portal for details.');
+ return {title,body:parts.join('. ')};
+}
+function notificationText(record){
+ if(record.kind==='blood')return bloodNotificationText(record);
+ return {title:record.title,body:record.body};
+}
+async function syncRecordNotifications(env,record,previous=null){
+ const key=notificationKey(record);
  const existing=await all(env,"SELECT * FROM records WHERE kind='notification'");
- const mine=existing.filter(r=>parseRecordData(r).announcement_id===notice.id);
- if(String(notice.status||'Published').toLowerCase()==='draft'){
-   if(mine.length)await env.DB.batch(mine.map(r=>env.DB.prepare('DELETE FROM records WHERE id=? AND kind=?').bind(r.id,'notification')));
+ const mine=existing.filter(r=>parseRecordData(r)[key]===record.id);
+ const status=String(record.status||'').toLowerCase();
+ const previousStatus=String(previous?.status||'').toLowerCase();
+ const inactive=record.kind==='notice'?status==='draft':['closed','resolved','completed','cancelled','canceled'].includes(status);
+ if(inactive){
+   if(record.kind==='notice'&&mine.length){
+     for(let i=0;i<mine.length;i+=50)await env.DB.batch(mine.slice(i,i+50).map(r=>env.DB.prepare('DELETE FROM records WHERE id=? AND kind=?').bind(r.id,'notification')));
+   }else if(record.kind==='blood'&&mine.length){
+     const text=notificationText(record);const stmts=mine.map(r=>{const data={...parseRecordData(r),type:'blood',appeal_id:record.id};return env.DB.prepare('UPDATE records SET title=?,body=?,month=?,data=? WHERE id=? AND kind=?').bind(text.title,text.body,record.month,JSON.stringify(data),r.id,'notification');});
+     for(let i=0;i<stmts.length;i+=50)await env.DB.batch(stmts.slice(i,i+50));
+   }
    return 0;
  }
  const members=await all(env,'SELECT member_id FROM members WHERE active=1 ORDER BY member_id');
  const byOwner=new Map(mine.map(r=>[r.owner_id,r]));
- const now=new Date().toISOString();const stmts=[];
+ const now=new Date().toISOString();const stmts=[];const text=notificationText(record);
+ const reopened=record.kind==='blood'&&previous&&['closed','resolved','completed','cancelled','canceled'].includes(previousStatus);
  for(const member of members){
    const old=byOwner.get(member.member_id);
-   const data=JSON.stringify({announcement_id:notice.id});
-   if(old)stmts.push(env.DB.prepare('UPDATE records SET title=?,body=?,month=?,data=? WHERE id=? AND kind=?').bind(notice.title,notice.body,notice.month,data,old.id,'notification'));
-   else stmts.push(env.DB.prepare('INSERT INTO records(id,kind,title,body,month,status,owner_id,data,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(`notification-${notice.id}-${member.member_id}`,'notification',notice.title,notice.body,notice.month,'Unread',member.member_id,data,now));
+   const data=JSON.stringify(record.kind==='notice'?{type:'announcement',announcement_id:record.id}:{type:'blood',appeal_id:record.id});
+   if(old)stmts.push(env.DB.prepare(`UPDATE records SET title=?,body=?,month=?,data=?${reopened?",status='Unread'":''} WHERE id=? AND kind=?`).bind(text.title,text.body,record.month,data,old.id,'notification'));
+   else stmts.push(env.DB.prepare('INSERT INTO records(id,kind,title,body,month,status,owner_id,data,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(`notification-${record.id}-${member.member_id}`,'notification',text.title,text.body,record.month,'Unread',member.member_id,data,now));
  }
  for(let i=0;i<stmts.length;i+=50)await env.DB.batch(stmts.slice(i,i+50));
  return members.length;
 }
-async function deleteAnnouncementNotifications(env,announcementId){
+async function deleteRecordNotifications(env,recordId){
  const existing=await all(env,"SELECT id,data FROM records WHERE kind='notification'");
- const mine=existing.filter(r=>parseRecordData(r).announcement_id===announcementId);
+ const mine=existing.filter(r=>{const d=parseRecordData(r);return d.announcement_id===recordId||d.appeal_id===recordId;});
  for(let i=0;i<mine.length;i+=50)await env.DB.batch(mine.slice(i,i+50).map(r=>env.DB.prepare('DELETE FROM records WHERE id=? AND kind=?').bind(r.id,'notification')));
  return mine.length;
 }
@@ -50,8 +89,8 @@ const m=await auth(req,env);if(!m)return json({error:'Login required'},401);
 if(u.pathname==='/api/logout'){await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha((req.headers.get('authorization')||'').replace('Bearer ',''))).run();return json({ok:true});}
 if(u.pathname==='/api/change-password'){const pw=String(body.password||'');if(pw.length<8)return json({error:'Password must be at least 8 characters.'},400);const salt=b64(crypto.getRandomValues(new Uint8Array(16)));await env.DB.prepare('UPDATE members SET password_hash=?,salt=?,must_change=0 WHERE member_id=?').bind(await hashPw(pw,salt),salt,m.member_id).run();return json({ok:true});}
 if(u.pathname==='/api/reset-password'){if(!isAdmin(m))return json({error:'Admin only'},403);const salt=b64(crypto.getRandomValues(new Uint8Array(16)));await env.DB.prepare('UPDATE members SET password_hash=?,salt=?,must_change=1 WHERE member_id=?').bind(await hashPw(String(body.password),salt),salt,body.member_id).run();await env.DB.prepare('DELETE FROM sessions WHERE member_id=?').bind(body.member_id).run();return json({ok:true});}
-if(u.pathname==='/api/record'){const kind=clean(body.kind);const allowed=isAdmin(m)||(kind==='blood')||(kind==='graphics'&&has(m,'Graphics'))||(kind==='hr'&&has(m,'HR'))||(kind==='expense'&&has(m,'Finance'))||(kind==='rashan'&&has(m,'Operations'));if(!allowed)return json({error:'Not allowed'},403);const id=body.id||crypto.randomUUID();const record={id,kind,title:clean(body.title),body:clean(body.body),month:body.month||'',status:clean(body.status)};await env.DB.prepare('INSERT INTO records(id,kind,title,body,month,status,owner_id,data,created_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,body=excluded.body,month=excluded.month,status=excluded.status,data=excluded.data').bind(id,kind,record.title,record.body,record.month,record.status,m.member_id,JSON.stringify(body.data||{}),new Date().toISOString()).run();let notifications_sent=0;if(kind==='notice')notifications_sent=await syncAnnouncementNotifications(env,record);return json({ok:true,id,notifications_sent});}
-if(u.pathname==='/api/record-delete'){if(!isAdmin(m))return json({error:'Admin only'},403);const r=await env.DB.prepare('SELECT kind FROM records WHERE id=?').bind(body.id).first();if(!r||r.kind!=='notice')return json({error:'Announcement not found'},404);const notifications_deleted=await deleteAnnouncementNotifications(env,body.id);await env.DB.prepare('DELETE FROM records WHERE id=? AND kind=?').bind(body.id,'notice').run();return json({ok:true,notifications_deleted});}
+if(u.pathname==='/api/record'){const kind=clean(body.kind);const allowed=isAdmin(m)||(kind==='blood')||(kind==='graphics'&&has(m,'Graphics'))||(kind==='hr'&&has(m,'HR'))||(kind==='expense'&&has(m,'Finance'))||(kind==='rashan'&&has(m,'Operations'));if(!allowed)return json({error:'Not allowed'},403);const id=body.id||crypto.randomUUID();const previous=body.id?await env.DB.prepare('SELECT * FROM records WHERE id=?').bind(id).first():null;if(previous&&previous.kind!==kind)return json({error:'Record type cannot be changed'},400);if(previous&&kind==='blood'&&!(isAdmin(m)||has(m,'BDD')||previous.owner_id===m.member_id))return json({error:'Only the appeal owner, Director BDD or an Admin can edit this appeal'},403);const data=body.data&&typeof body.data==='object'?body.data:(previous?parseRecordData(previous):{});const record={id,kind,title:clean(body.title),body:clean(body.body),month:body.month||data.date||'',status:clean(body.status),data};await env.DB.prepare('INSERT INTO records(id,kind,title,body,month,status,owner_id,data,created_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,body=excluded.body,month=excluded.month,status=excluded.status,data=excluded.data').bind(id,kind,record.title,record.body,record.month,record.status,m.member_id,JSON.stringify(data),new Date().toISOString()).run();let notifications_sent=0;if(kind==='notice'||kind==='blood')notifications_sent=await syncRecordNotifications(env,record,previous);return json({ok:true,id,notifications_sent});}
+if(u.pathname==='/api/record-delete'){const r=await env.DB.prepare('SELECT * FROM records WHERE id=?').bind(body.id).first();if(!r||!['notice','blood'].includes(r.kind))return json({error:'Record not found'},404);const allowed=r.kind==='notice'?isAdmin(m):(isAdmin(m)||has(m,'BDD')||r.owner_id===m.member_id);if(!allowed)return json({error:'Not allowed'},403);const notifications_deleted=await deleteRecordNotifications(env,body.id);await env.DB.prepare('DELETE FROM records WHERE id=? AND kind=?').bind(body.id,r.kind).run();return json({ok:true,notifications_deleted});}
 if(u.pathname==='/api/notifications'){const notifications=await all(env,"SELECT * FROM records WHERE kind='notification' AND owner_id=? ORDER BY created_at DESC",m.member_id);return json({notifications,unread_notifications:notifications.filter(r=>String(r.status||'').toLowerCase()==='unread').length});}
 if(u.pathname==='/api/notifications-read'){let rows=[];if(body.all)rows=await all(env,"SELECT id FROM records WHERE kind='notification' AND owner_id=? AND status='Unread'",m.member_id);else if(body.id)rows=await all(env,"SELECT id FROM records WHERE kind='notification' AND owner_id=? AND id=?",m.member_id,body.id);else return json({error:'Notification id or all is required'},400);if(rows.length)await env.DB.batch(rows.map(r=>env.DB.prepare("UPDATE records SET status='Read' WHERE id=? AND kind='notification' AND owner_id=?").bind(r.id,m.member_id)));const unread=await all(env,"SELECT id FROM records WHERE kind='notification' AND owner_id=? AND status='Unread'",m.member_id);return json({ok:true,marked_read:rows.length,unread_notifications:unread.length});}
 if(u.pathname==='/api/bootstrap'){const members=await all(env,'SELECT * FROM members WHERE active=1 ORDER BY member_id');const families=await all(env,'SELECT * FROM families ORDER BY family_no');let donations=await all(env,"SELECT * FROM donations WHERE month>='2026-12' ORDER BY month DESC");const finance=isAdmin(m)||has(m,'Finance');if(!finance){const ownRgMemberIds=new Set(members.filter(x=>x.rg===m.rg).map(x=>x.member_id));donations=donations.filter(d=>d.member_id===m.member_id||d.rg===m.rg).map(d=>{if(d.member_id===m.member_id)return d;if(m.rg_lead&&d.member_id&&ownRgMemberIds.has(d.member_id))return d;return{month:d.month,amount:d.amount,rg:d.rg,category:'RG total only'};});}const expenses=finance?await all(env,"SELECT * FROM expenses WHERE month>='2026-12' ORDER BY month DESC"):[];let rashan=await all(env,"SELECT * FROM rashan WHERE month>='2026-12' ORDER BY month DESC");if(!(isAdmin(m)||has(m,'Operations')))rashan=rashan.filter(r=>r.assigned_to===m.name||r.delivered_by===m.name).map(r=>({month:r.month,family_no:r.family_no,label:'Family No. '+r.family_no,status:r.status,delivery_date:r.delivery_date}));let allRecords=await all(env,'SELECT * FROM records ORDER BY created_at DESC');const notifications=allRecords.filter(r=>r.kind==='notification'&&r.owner_id===m.member_id);let records=allRecords.filter(r=>r.kind!=='notification');if(!isAdmin(m))records=records.filter(r=>r.kind!=='notice'||String(r.status||'Published').toLowerCase()!=='draft');const settings=Object.fromEntries((await all(env,'SELECT * FROM settings')).map(x=>[x.key,x.value]));const photo=await env.DB.prepare('SELECT mime,data_base64 FROM photos WHERE member_id=?').bind(m.member_id).first();return json({member:publicMember(m,m),must_change:!!m.must_change,photo:photo?`data:${photo.mime};base64,${photo.data_base64}`:null,members:members.map(x=>publicMember(x,m)),families:families.map(f=>familyView(f,m)),donations,expenses,rashan,records,notifications,unread_notifications:notifications.filter(r=>String(r.status||'').toLowerCase()==='unread').length,settings,permissions:{admin:isAdmin(m),finance,operations:isAdmin(m)||has(m,'Operations'),documentation:isAdmin(m)||has(m,'Documentation'),audit:isAdmin(m)||has(m,'Audit'),hr:isAdmin(m)||has(m,'HR'),bdd:isAdmin(m)||has(m,'BDD'),graphics:isAdmin(m)||has(m,'Graphics')}});}

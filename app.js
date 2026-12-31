@@ -170,16 +170,17 @@ function updateNotificationBadges(){
 function rememberNotifications(){knownNotificationIds=new Set(myNotifications().map(r=>r.id));}
 function renderNotifications(){
   const rows=myNotifications(),unread=unreadNotificationCount();
-  $('#notificationSummary').textContent=unread?`${unread} unread announcement${unread===1?'':'s'}`:'All caught up';
+  $('#notificationSummary').textContent=unread?`${unread} unread notification${unread===1?'':'s'}`:'All caught up';
   $('#markAllRead').disabled=unread===0;
   const enable=$('#enableBrowserNotifications');
   if(!('Notification' in window)){enable.textContent='Browser notifications not supported';enable.disabled=true;}
   else if(Notification.permission==='granted'){enable.textContent='Browser notifications enabled';enable.disabled=true;}
   else if(Notification.permission==='denied'){enable.textContent='Browser notifications blocked';enable.disabled=true;}
   else{enable.textContent='Enable browser notifications';enable.disabled=false;}
-  $('#notificationList').innerHTML=rows.map(r=>{const isUnread=String(r.status||'').toLowerCase()==='unread';return `<button class="notification-item ${isUnread?'unread':''}" type="button" data-notification-id="${esc(r.id)}"><span class="notification-dot" aria-hidden="true"></span><span class="notification-copy"><strong>${esc(cleanText(r.title))}</strong><span>${esc(cleanText(r.body))}</span><small>${formatDate(r.month)}${isUnread?' · Unread':''}</small></span></button>`;}).join('')||'<div class="empty"><strong>No notifications</strong>New announcements will appear here.</div>';
+  $('#notificationList').innerHTML=rows.map(r=>{const isUnread=String(r.status||'').toLowerCase()==='unread';return `<button class="notification-item ${isUnread?'unread':''}" type="button" data-notification-id="${esc(r.id)}"><span class="notification-dot" aria-hidden="true"></span><span class="notification-copy"><strong>${esc(cleanText(r.title))}</strong><span>${esc(cleanText(r.body))}</span><small>${formatDate(r.month)}${isUnread?' · Unread':''}</small></span></button>`;}).join('')||'<div class="empty"><strong>No notifications</strong>Announcements and blood appeals will appear here.</div>';
   document.querySelectorAll('[data-notification-id]').forEach(btn=>btn.onclick=()=>openNotification(btn.dataset.notificationId));
 }
+function notificationData(r){try{return typeof r.data==='string'?JSON.parse(r.data||'{}'):(r.data||{});}catch(e){return{};}}
 function openNotifications(){renderNotifications();$('#notificationSheet').classList.remove('hidden');}
 function closeNotifications(){$('#notificationSheet').classList.add('hidden');}
 async function markNotificationRead(id){
@@ -191,7 +192,7 @@ async function markNotificationRead(id){
 }
 async function openNotification(id){
   try{await markNotificationRead(id);}catch(e){toast(e.message);}
-  closeNotifications();page='Notices and Events';renderNav();render();window.scrollTo({top:0,behavior:'smooth'});
+  closeNotifications();const row=myNotifications().find(r=>r.id===id);page=notificationData(row).type==='blood'?'Blood Appeals':'Notices and Events';renderNav();render();window.scrollTo({top:0,behavior:'smooth'});
 }
 async function pollNotifications(){
   if(!D||notificationPollBusy||document.hidden)return;
@@ -204,9 +205,9 @@ async function pollNotifications(){
     if(!$('#notificationSheet').classList.contains('hidden'))renderNotifications();
     if(fresh.length){
       const first=fresh[0];
-      toast(fresh.length===1?`New announcement: ${cleanText(first.title)}`:`${fresh.length} new announcements`);
+      toast(fresh.length===1?`New notification: ${cleanText(first.title)}`:`${fresh.length} new notifications`);
       if('Notification' in window&&Notification.permission==='granted'){
-        try{new Notification(cleanText(first.title)||'Kaar-e-Kamal announcement',{body:cleanText(first.body),icon:'logo.png',tag:first.id});}catch(e){}
+        try{new Notification(cleanText(first.title)||'Kaar-e-Kamal notification',{body:cleanText(first.body),icon:'logo.png',tag:first.id});}catch(e){}
       }
     }
     rememberNotifications();
@@ -615,42 +616,64 @@ function renderProfile(v){
 }
 
 const RECORD_CONFIG={
-  'Blood Appeals':{kind:'blood',intro:'Anyone in the organisation can submit a blood appeal. Attendant contact stays restricted by role.',labels:['Patient name and blood group','Disease or reason, hospital, city, attendant name and contact','Month','Status'],defaults:['','','','Open']},
+  'Blood Appeals':{kind:'blood',intro:'Anyone in the organisation can submit a blood appeal. Attendant contact stays restricted by role.',labels:['Patient name','Disease or reason','Date','Status'],defaults:['','','','Open']},
   'HR and Buffer':{kind:'hr',intro:'Track new member inductions, Buffer progress and completed tenure.',labels:['Member or applicant name','Induction and Buffer progress details','Month','Status'],defaults:['','','','Buffer']},
   'Graphics Calendar':{kind:'graphics',intro:'Plan Friday donation appeals, monthly targets and ready checks one day before sharing.',labels:['Graphic title','Sharing plan and ready check details','Month','Status'],defaults:['','','','Planned']},
   'Notices and Events':{kind:'notice',intro:'Chapter announcements, meetings and events for members.',labels:['Announcement title','Message','Date','Status'],defaults:['','','','Published']}
 };
 function recordSection(kind,title,labels){
-  const isNotice=kind==='notice';
+  const isNotice=kind==='notice';const isBlood=kind==='blood';
   const canAdd=!isNotice||D.permissions.admin;
-  const addTitle=isNotice?'Add announcement':'Add record';
+  const addTitle=isNotice?'Add announcement':isBlood?'Add blood appeal':'Add record';
   return `<div class="section-head"><div><h2>${esc(isNotice?'Announcements and events':title+' records')}</h2><p>${isNotice?'Latest chapter announcements appear here and on the dashboard.':'Saved records appear below with DD/MM/YYYY dates.'}</p></div>${canAdd?`<button class="action" id="showRecordForm">${addTitle}</button>`:''}</div>
   <div id="recordList" class="grid"></div>
-  ${canAdd?`<section class="card record-form-card hidden" id="recordFormCard" style="margin-top:16px"><h3 id="recordFormTitle">${addTitle}</h3><p class="sub">${isNotice?'Admins only. Published announcements send a notification to every active member. Draft announcements stay Admin only and send no notification.':''}</p><div class="form-grid">
+  ${canAdd?`<section class="card record-form-card hidden" id="recordFormCard" style="margin-top:16px"><h3 id="recordFormTitle">${addTitle}</h3><p class="sub">${isNotice?'Admins only. Published announcements send a notification to every active member. Draft announcements stay Admin only and send no notification.':isBlood?'Submitting a new open appeal sends a notification to every active member. Attendant contact is not included in the notification.':''}</p><div class="form-grid">
+    ${isBlood?`
+    <label class="field"><span>Patient name</span><input id="rt" autocomplete="off"></label>
+    <label class="field"><span>Blood group</span><select id="bloodGroup"><option value="">Select blood group</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></label>
+    <label class="field"><span>Date</span><input id="rm" type="date" min="2026-12-01"></label>
+    <label class="field"><span>Urgency</span><select id="bloodUrgency"><option>Normal</option><option>Urgent</option><option>Very urgent</option></select></label>
+    <label class="field"><span>Hospital</span><input id="bloodHospital"></label>
+    <label class="field"><span>City</span><input id="bloodCity"></label>
+    <label class="field"><span>Attendant name</span><input id="bloodAttendant"></label>
+    <label class="field"><span>Attendant contact</span><input id="bloodContact" inputmode="tel"></label>
+    <label class="field"><span>Hb (optional)</span><input id="bloodHb"></label>
+    <label class="field"><span>Status</span><select id="rs"><option>Open</option><option>Closed</option><option>Resolved</option></select></label>
+    <label class="field"><span>Blood exchange possible</span><select id="bloodExchange"><option value="">Not specified</option><option>Yes</option><option>No</option></select></label>
+    <label class="field"><span>Pick and drop</span><select id="bloodPickDrop"><option value="">Not specified</option><option>Available</option><option>Not available</option></select></label>
+    <label class="field full"><span>Disease or reason</span><textarea id="rb"></textarea></label>`:`
     <label class="field"><span>${esc(labels[0])}</span><input id="rt" placeholder="${isNotice?'Announcement title':''}"></label>
     <label class="field"><span>${isNotice?'Date':esc(labels[2])}</span><input id="rm" type="${isNotice?'date':'month'}" min="${isNotice?'2026-12-01':'2026-12'}"></label>
     <label class="field full"><span>${esc(labels[1])}</span><textarea id="rb" placeholder="${isNotice?'Write the announcement message':''}"></textarea></label>
-    <label class="field"><span>${esc(labels[3])}</span>${isNotice?'<select id="rs"><option>Published</option><option>Draft</option></select>':`<input id="rs">`}</label>
-  </div><p id="rmsg" class="message"></p><div class="form-actions"><button class="action" id="saveRecord">${isNotice?'Publish announcement':'Save record'}</button><button class="secondary" id="cancelRecord">Cancel</button></div></section>`:''}`;
+    <label class="field"><span>${esc(labels[3])}</span>${isNotice?'<select id="rs"><option>Published</option><option>Draft</option></select>':`<input id="rs">`}</label>`}
+  </div><p id="rmsg" class="message"></p><div class="form-actions"><button class="action" id="saveRecord">${isNotice?'Publish announcement':isBlood?'Submit blood appeal':'Save record'}</button><button class="secondary" id="cancelRecord">Cancel</button></div></section>`:''}`;
 }
 function drawRecords(kind){
   let rows=recordsOf(kind);
   if(kind==='notice'&&!D.permissions.admin)rows=rows.filter(r=>String(r.status||'Published').toLowerCase()!=='draft');
-  $('#recordList').innerHTML=rows.map(r=>`<article class="card record-card"><div class="family-top"><span class="pill ${String(r.status||'').toLowerCase()==='draft'?'yellow':'green'}">${esc(cleanText(r.status||'Record'))}</span><span class="sub">${formatDate(r.month)}</span></div><h3>${esc(cleanText(r.title))}</h3><p>${esc(cleanText(r.body))}</p>${kind==='notice'&&D.permissions.admin?`<div class="record-actions"><button class="secondary" data-edit-notice="${esc(r.id)}">Edit</button><button class="secondary danger" data-delete-notice="${esc(r.id)}">Delete</button></div>`:''}</article>`).join('')||'<div class="card empty"><strong>No announcements yet</strong>New announcements will appear here.</div>';
-  document.querySelectorAll('[data-edit-notice]').forEach(b=>b.onclick=()=>{
-    const r=recordsOf('notice').find(x=>x.id===b.dataset.editNotice);if(!r)return;
+  $('#recordList').innerHTML=rows.map(r=>{const canManage=kind==='notice'?D.permissions.admin:kind==='blood'&&(D.permissions.admin||D.permissions.bdd||r.owner_id===D.member.member_id);const emptyText=kind==='notice'?'No announcements yet':kind==='blood'?'No blood appeals yet':'No records yet';return `<article class="card record-card"><div class="family-top"><span class="pill ${String(r.status||'').toLowerCase()==='draft'?'yellow':'green'}">${esc(cleanText(r.status||'Record'))}</span><span class="sub">${formatDate(r.month)}</span></div><h3>${esc(cleanText(r.title))}</h3><p>${esc(cleanText(r.body))}</p>${canManage?`<div class="record-actions"><button class="secondary" data-edit-record="${esc(r.id)}">Edit</button><button class="secondary danger" data-delete-record="${esc(r.id)}">Delete</button></div>`:''}</article>`;}).join('')||`<div class="card empty"><strong>${kind==='blood'?'No blood appeals yet':'No announcements yet'}</strong>New records will appear here.</div>`;
+  document.querySelectorAll('[data-edit-record]').forEach(b=>b.onclick=()=>{
+    const r=recordsOf(kind).find(x=>x.id===b.dataset.editRecord);if(!r)return;
     $('#recordFormCard').classList.remove('hidden');
-    $('#recordFormTitle').textContent='Edit announcement';
-    $('#saveRecord').textContent='Save announcement';
+    $('#recordFormTitle').textContent=kind==='notice'?'Edit announcement':kind==='blood'?'Edit blood appeal':'Edit record';
+    $('#saveRecord').textContent=kind==='notice'?'Save announcement':kind==='blood'?'Save blood appeal':'Save record';
     $('#saveRecord').dataset.recordId=r.id;
     $('#rt').value=r.title||'';$('#rb').value=r.body||'';
-    $('#rm').value=/^\d{4}-\d{2}-\d{2}$/.test(r.month||'')?r.month:(/^\d{4}-\d{2}$/.test(r.month||'')?r.month+'-01':'');
-    $('#rs').value=String(r.status||'Published').toLowerCase()==='draft'?'Draft':'Published';
+    $('#rm').value=/^\d{4}-\d{2}-\d{2}$/.test(r.month||'')?r.month:(/^\d{4}-\d{2}$/.test(r.month||'')?(kind==='notice'||kind==='blood'?r.month+'-01':r.month):'');
+    if(kind==='notice')$('#rs').value=String(r.status||'Published').toLowerCase()==='draft'?'Draft':'Published';
+    else if(kind==='blood'){
+      let d={};try{d=typeof r.data==='string'?JSON.parse(r.data||'{}'):(r.data||{});}catch(e){}
+      $('#rt').value=d.patient_name||r.title||'';$('#rb').value=d.reason||'';
+      $('#bloodGroup').value=d.blood_group||'';$('#bloodHospital').value=d.hospital||'';$('#bloodCity').value=d.city||'';
+      $('#bloodAttendant').value=d.attendant_name||'';$('#bloodContact').value=d.attendant_contact||'';$('#bloodHb').value=d.hb||'';
+      $('#bloodUrgency').value=d.urgency||'Normal';$('#bloodExchange').value=d.exchange||'';$('#bloodPickDrop').value=d.pick_drop||'';
+      $('#rs').value=['Closed','Resolved'].includes(r.status)?r.status:'Open';
+    }else $('#rs').value=r.status||'';
     $('#recordFormCard').scrollIntoView({behavior:'smooth',block:'start'});
   });
-  document.querySelectorAll('[data-delete-notice]').forEach(b=>b.onclick=async()=>{
-    if(!confirm('Delete this announcement?'))return;
-    try{await api('/api/record-delete',{id:b.dataset.deleteNotice});D=await api('/api/bootstrap');rememberNotifications();updateNotificationBadges();renderNav();render();toast('Announcement deleted.');}
+  document.querySelectorAll('[data-delete-record]').forEach(b=>b.onclick=async()=>{
+    if(!confirm(kind==='blood'?'Delete this blood appeal?':'Delete this announcement?'))return;
+    try{await api('/api/record-delete',{id:b.dataset.deleteRecord});D=await api('/api/bootstrap');rememberNotifications();updateNotificationBadges();renderNav();render();toast(kind==='blood'?'Blood appeal deleted.':'Announcement deleted.');}
     catch(e){toast(e.message);}
   });
 }
@@ -660,19 +683,32 @@ function bindRecordForm(v,kind){
   if(!form)return;
   $('#showRecordForm').onclick=()=>{
     form.classList.remove('hidden');
-    $('#recordFormTitle').textContent=kind==='notice'?'Add announcement':'Add record';
-    $('#saveRecord').textContent=kind==='notice'?'Publish announcement':'Save record';
+    $('#recordFormTitle').textContent=kind==='notice'?'Add announcement':kind==='blood'?'Add blood appeal':'Add record';
+    $('#saveRecord').textContent=kind==='notice'?'Publish announcement':kind==='blood'?'Submit blood appeal':'Save record';
     delete $('#saveRecord').dataset.recordId;
-    $('#rt').value='';$('#rb').value='';const kp=karachiParts();$('#rm').value=kind==='notice'?`${kp.year}-${kp.month}-${kp.day}`:currentMonth();
+    $('#rt').value='';$('#rb').value='';const kp=karachiParts();$('#rm').value=(kind==='notice'||kind==='blood')?`${kp.year}-${kp.month}-${kp.day}`:currentMonth();
     if(kind==='notice')$('#rs').value='Published';
+    if(kind==='blood'){for(const id of ['#bloodGroup','#bloodHospital','#bloodCity','#bloodAttendant','#bloodContact','#bloodHb','#bloodExchange','#bloodPickDrop'])$(id).value='';$('#bloodUrgency').value='Normal';$('#rs').value='Open';}
     form.scrollIntoView({behavior:'smooth',block:'start'});$('#rt').focus();
   };
   $('#cancelRecord').onclick=()=>form.classList.add('hidden');
   $('#saveRecord').onclick=async()=>{
     try{
       if(kind==='notice'&&(!$('#rt').value.trim()||!$('#rb').value.trim()||!$('#rm').value))throw new Error('Title, message and date are required.');
-      const saved=await api('/api/record',{id:$('#saveRecord').dataset.recordId||undefined,kind,title:$('#rt').value,body:$('#rb').value,month:$('#rm').value,status:$('#rs').value});
-      D=await api('/api/bootstrap');rememberNotifications();updateNotificationBadges();renderNav();render();toast(kind==='notice'?($('#rs').value==='Draft'?'Draft announcement saved. Admins only.':`Announcement published and notification sent to ${saved.notifications_sent||D.members.length} members.`):'Record saved.');
+      let payload={id:$('#saveRecord').dataset.recordId||undefined,kind,title:$('#rt').value,body:$('#rb').value,month:$('#rm').value,status:$('#rs').value};
+      if(kind==='blood'){
+        const data={patient_name:$('#rt').value.trim(),blood_group:$('#bloodGroup').value,date:$('#rm').value,urgency:$('#bloodUrgency').value,hospital:$('#bloodHospital').value.trim(),city:$('#bloodCity').value.trim(),attendant_name:$('#bloodAttendant').value.trim(),attendant_contact:$('#bloodContact').value.trim(),hb:$('#bloodHb').value.trim(),exchange:$('#bloodExchange').value,pick_drop:$('#bloodPickDrop').value,reason:$('#rb').value.trim()};
+        if(!data.patient_name||!data.blood_group||!data.date||!data.hospital||!data.city||!data.attendant_name||!data.attendant_contact||!data.reason)throw new Error('Patient, blood group, date, hospital, city, attendant, contact and reason are required.');
+        const details=[`Blood group: ${data.blood_group}`,`Reason: ${data.reason}`,`Hospital: ${data.hospital}`,`City: ${data.city}`,`Attendant: ${data.attendant_name}`,`Contact: ${data.attendant_contact}`];
+        if(data.hb)details.push(`Hb: ${data.hb}`);
+        if(data.exchange)details.push(`Exchange possible: ${data.exchange}`);
+        if(data.pick_drop)details.push(`Pick and drop: ${data.pick_drop}`);
+        payload={...payload,title:`${data.patient_name} - ${data.blood_group}`,body:details.join('. '),data};
+      }
+      const saved=await api('/api/record',payload);
+      const wasEdit=!!$('#saveRecord').dataset.recordId;
+      D=await api('/api/bootstrap');rememberNotifications();updateNotificationBadges();renderNav();render();
+      toast(kind==='notice'?($('#rs').value==='Draft'?'Draft announcement saved. Admins only.':`Announcement published and notification sent to ${saved.notifications_sent||D.members.length} members.`):kind==='blood'?(saved.notifications_sent?`Blood appeal ${wasEdit?'saved':'submitted'} and notification sent to ${saved.notifications_sent} members.`:'Blood appeal saved.'):'Record saved.');
     }catch(e){$('#rmsg').textContent=e.message;$('#rmsg').className='message error-text';}
   };
 }
