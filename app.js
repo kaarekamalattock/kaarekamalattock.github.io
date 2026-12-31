@@ -23,6 +23,19 @@ function formatDate(value,options={}){
   if(!Number.isNaN(parsed.getTime())&&/\d/.test(s))return formatDate(parsed,options);
   return s.replace(/[\u2014\u2013]/g,'-');
 }
+function karachiParts(date=new Date()){
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'2-digit',year:'numeric'}).formatToParts(date);
+  const value=type=>parts.find(p=>p.type===type)?.value||'';
+  return{day:value('day'),month:value('month'),year:value('year')};
+}
+function currentMonth(date=new Date()){
+  const p=karachiParts(date);
+  return `${p.year}-${p.month}`;
+}
+function karachiDate(date=new Date()){
+  const p=karachiParts(date);
+  return `${p.day}/${p.month}/${p.year}`;
+}
 const initials=name=>String(name||'Member').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase();
 const cleanText=s=>String(s??'').replace(/[\u2014\u2013]/g,'-');
 
@@ -143,7 +156,7 @@ function enterApp(){
   $('#mobileMember').textContent=`${D.member.name} · ${D.member.member_id}`;
   if(D.photo){$('#sidePhoto').src=D.photo;$('#sidePhoto').classList.remove('hidden');$('#sideInitials').classList.add('hidden');}
   else{$('#sidePhoto').classList.add('hidden');$('#sideInitials').classList.remove('hidden');$('#sideInitials').textContent=initials(D.member.name);}
-  $('#topDate').textContent=formatDate(new Date());
+  $('#topDate').textContent=karachiDate();
   renderNav();render();
 }
 async function logout(){await api('/api/logout',{}).catch(()=>{});localStorage.removeItem('token');location.reload();}
@@ -161,7 +174,7 @@ function visiblePages(){
   });
 }
 function auditItems(){
-  const now=new Date(),day=now.getDate(),month=now.toISOString().slice(0,7);
+  const now=karachiParts(),day=Number(now.day),month=`${now.year}-${now.month}`;
   const pending=D.rashan.filter(r=>r.month===month&&String(r.status||'').toLowerCase()!=='delivered').length;
   return [
     {title:'Rashan not delivered after the 2nd',count:day>2?pending:0,detail:`Monthly rashan delivery for ${formatDate(month,{monthName:true})}`},
@@ -203,7 +216,6 @@ function totals(){
   const exp=D.expenses.reduce((a,x)=>a+Number(x.amount||0),0);
   return{don,exp,backup:Number(D.settings.opening_balance||0)+don-exp};
 }
-function currentMonth(){return new Date().toISOString().slice(0,7);}
 function rgData(){
   return [1,2,3,4].map(rg=>{
     const members=D.members.filter(m=>Number(m.rg)===rg);
@@ -269,8 +281,16 @@ function renderDashboard(v,t){
   const notices=recordsOf('notice').slice(0,4);
   const maxRg=Math.max(1,...rgData().map(x=>x.collected));
   const firstName=String(D.member.name||'Member').split(' ')[0];
+  const myDonations=D.donations.filter(d=>d.member_id===D.member.member_id&&d.month===month);
+  const myDonationTotal=myDonations.reduce((a,d)=>a+Number(d.amount||0),0);
+  const myDonationDetail=myDonations.length?`${myDonations.length} ${myDonations.length===1?'entry':'entries'} recorded for ${formatDate(month,{monthName:true})}`:`No donation recorded yet for ${formatDate(month,{monthName:true})}`;
   v.innerHTML=`
     <div class="greeting"><h2>Assalam-o-Alaikum, ${esc(firstName)}</h2><p>${esc(D.member.title||D.member.role)} · ${esc(D.member.member_id)} · ${formatDate(month,{monthName:true})}</p></div>
+    <section class="card my-donation" aria-label="My donation this month">
+      <div class="my-donation-icon"><svg viewBox="0 0 24 24">${ICONS['RG Donations']}</svg></div>
+      <div class="my-donation-copy"><p class="kpi-label">My donation this month</p><p class="my-donation-detail">${esc(myDonationDetail)}</p></div>
+      <div class="my-donation-amount"><strong>${money(myDonationTotal)}</strong><span>${formatDate(month,{monthName:true})}</span></div>
+    </section>
     <section class="hero"><div class="hero-content">
       <div class="hero-top"><div><p class="eyebrow">CHAPTER OVERVIEW</p><h2>Kaar-e-Kamal Attock</h2><p>Finance, verified families and monthly rashan delivery in one private record.</p></div><span class="pill yellow">RG ${esc(D.member.rg)}${D.member.rg_lead?' Lead':''}</span></div>
       <div class="hero-stats">
