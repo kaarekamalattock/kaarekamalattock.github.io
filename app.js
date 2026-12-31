@@ -1,27 +1,499 @@
-const $=s=>document.querySelector(s),money=n=>'PKR '+Number(n||0).toLocaleString('en-PK'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let D=null,page='Dashboard',familySection='Rashan',familyFilter='All';
-const pages=['Dashboard','Members','My Profile','Finance','RG Donations','Families','Rashan','Member Progress','Audit','HR','BDD','Graphics','Notices'];
-async function api(path,body){const r=await fetch(window.PORTAL_API+path,{method:body?'POST':'GET',headers:{'content-type':'application/json',authorization:'Bearer '+(localStorage.token||'')},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d;}
-$('#showPw').onclick=()=>{const p=$('#password');p.type=p.type==='password'?'text':'password';$('#showPw').textContent=p.type==='password'?'Show':'Hide';};
-$('#loginBtn').onclick=async()=>{try{$('#loginError').classList.add('hidden');const d=await api('/api/login',{member_id:$('#memberId').value,password:$('#password').value});localStorage.token=d.token;showLoading(d);D=await api('/api/bootstrap');setTimeout(()=>{$('#loading').classList.add('hidden');$('#login').classList.add('hidden');$('#app').classList.remove('hidden');renderNav();render();if(D.must_change)page='My Profile',render();},900);}catch(e){$('#loginError').textContent=e.message;$('#loginError').classList.remove('hidden');}};
-function showLoading(d){$('#loading').classList.remove('hidden');$('#loadName').textContent=d.member.name;$('#loadMeta').textContent=(d.member.title||d.member.role)+' - '+d.member.member_id;if(d.photo){$('#loadPhoto').src=d.photo;$('#loadInitials').classList.add('hidden');}else{$('#loadPhoto').classList.add('hidden');$('#loadInitials').textContent=d.member.name.split(' ').map(x=>x[0]).slice(0,2).join('');}}
-function visiblePages(){return pages.filter(p=>p!=='Member Progress'||D.permissions.admin).filter(p=>p!=='Audit'||D.permissions.audit);}
-function renderNav(){const h=visiblePages().map(p=>`<button data-page="${p}" class="${p===page?'active':''}">${p}</button>`).join('');$('#nav').innerHTML=h;$('#bottomNav').innerHTML=h;document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;renderNav();render();});}
-function totals(){const don=D.donations.reduce((a,x)=>a+Number(x.amount||0),0),exp=D.expenses.reduce((a,x)=>a+Number(x.amount||0),0);return{don,exp,backup:Number(D.settings.opening_balance||0)+don-exp};}
-function rgData(){return [1,2,3,4].map(rg=>{const members=D.members.filter(m=>m.rg===rg),collected=D.donations.filter(d=>d.rg===rg).reduce((a,d)=>a+Number(d.amount||0),0),target=Number(D.settings['rg'+rg+'_target_2026-12']||0);return{rg,members,collected,target,lead:members.find(m=>m.rg_lead)};});}
-function render(){$('#pageTitle').textContent=page;const v=$('#view'),t=totals();
-if(page==='Dashboard'){const own=rgData().find(x=>x.rg===D.member.rg);v.innerHTML=`<div class="grid"><div class="card"><p>Welcome</p><div class="big">${esc(D.member.name)}</div><p>${esc(D.member.title||D.member.role)} - RG ${D.member.rg}${D.member.rg_lead?' Lead':''}</p></div><div class="card"><p>Verified families</p><div class="big">${D.families.length}</div><p>50 Rashan and 3 Rozgaar</p></div><div class="card"><p>Your RG collected</p><div class="big">${money(own?.collected)}</div><p>Target ${money(own?.target)}</p><div class="progress"><i style="width:${own?.target?Math.min(100,own.collected/own.target*100):0}%"></i></div></div>${D.permissions.finance?`<div class="card"><p>Chapter Backup</p><div class="big">${money(t.backup)}</div><p>December 2026 onward</p></div>`:''}</div>`;}
-else if(page==='Members'){v.innerHTML=`<div class="toolbar"><input id="q" placeholder="Search member, ID, role or RG"></div><div id="list"></div>`;const draw=()=>{const q=$('#q').value.toLowerCase();$('#list').innerHTML='<table><tr><th>Member</th><th>ID</th><th>Role</th><th>RG</th><th>Joining date</th>'+(D.permissions.admin||D.permissions.hr?'<th>Phone</th>':'')+'</tr>'+D.members.filter(m=>JSON.stringify(m).toLowerCase().includes(q)).map(m=>`<tr><td><b>${esc(m.name)}</b></td><td>${m.member_id}</td><td>${esc(m.title||m.role)}${m.area?' - '+esc(m.area):''}</td><td>RG ${m.rg}${m.rg_lead?' Lead':''}</td><td>${esc(m.joining_date)}</td>${D.permissions.admin||D.permissions.hr?`<td>${esc(m.phone||'')}</td>`:''}</tr>`).join('')+'</table>';};$('#q').oninput=draw;draw();}
-else if(page==='My Profile'){v.innerHTML=`<div class="digital">${D.photo?`<img class="profile-photo" src="${D.photo}">`:''}<div><p class="eyebrow">DIGITAL MEMBERSHIP CARD</p><h2>${esc(D.member.name)}</h2><p>${D.member.member_id} - ${esc(D.member.title||D.member.role)}</p><p>Chapter Attock - Tenure 2027-2028 - RG ${D.member.rg}</p></div></div><div class="grid" style="margin-top:16px"><div class="card"><h3>Profile</h3><p>Joining date: ${esc(D.member.joining_date)}</p><p>RG number: RG ${D.member.rg}</p><p>Phone: ${esc(D.member.phone||'')}</p><p>Blood group: ${esc(D.member.blood_group||'')}</p></div><div class="card"><h3>${D.must_change?'Set your new password':'Change password'}</h3><label>New password<input id="newPw" type="password"></label><button class="action" id="changePw">Save password</button><p id="pwMsg"></p></div></div>`;$('#changePw').onclick=async()=>{try{await api('/api/change-password',{password:$('#newPw').value});D.must_change=false;$('#pwMsg').textContent='Password saved.';}catch(e){$('#pwMsg').textContent=e.message;}};}
-else if(page==='Finance'){v.innerHTML=`<div class="grid"><div class="card"><p>Donations</p><div class="big">${money(t.don)}</div></div><div class="card"><p>Expenses</p><div class="big">${money(t.exp)}</div></div>${D.permissions.finance?`<div class="card"><p>Chapter Backup</p><div class="big">${money(t.backup)}</div></div>`:''}</div><h2>Donations from December 2026</h2><table><tr><th>Month</th><th>Weekday</th><th>Donor</th><th>Category</th><th>RG</th><th>Amount</th></tr>${D.donations.slice(0,500).map(d=>`<tr><td>${d.month}</td><td>${esc(d.weekday||'')}</td><td>${esc(d.donor_name||'RG collection')}</td><td>${esc(d.category||'')}</td><td>${d.rg||''}</td><td>${money(d.amount)}</td></tr>`).join('')}</table>`;}
-else if(page==='RG Donations'){const rows=rgData().filter(x=>D.permissions.finance||x.rg===D.member.rg);v.innerHTML='<div class="grid">'+rows.map(x=>`<div class="card"><span class="pill">RG ${x.rg}</span><h3>${esc(x.lead?.name||'')}</h3><div class="big">${money(x.collected)}</div><p>Target ${money(x.target)} - Remaining ${money(Math.max(0,x.target-x.collected))}</p><p>${x.members.length} members</p><div class="progress"><i style="width:${x.target?Math.min(100,x.collected/x.target*100):0}%"></i></div></div>`).join('')+'</div>';}
-else if(page==='Families'){v.innerHTML=`<div class="toolbar">${['Rashan','Rozgaar'].map(s=>`<button data-sec="${s}" class="${familySection===s?'active':''}">${s} Families</button>`).join('')}${['All','Verified','Pending','Reverification'].map(s=>`<button data-filter="${s}" class="${familyFilter===s?'active':''}">${s}</button>`).join('')}<input id="q" placeholder="Search Family No. or area"></div><div id="list" class="grid"></div>`;const draw=()=>{const q=$('#q').value.toLowerCase();$('#list').innerHTML=D.families.filter(f=>f.section===familySection).filter(f=>familyFilter==='All'||String(f.status).toLowerCase().includes(familyFilter.toLowerCase())).filter(f=>JSON.stringify(f).toLowerCase().includes(q)).map(f=>`<div class="card"><span class="pill">${f.section}</span><h3>${esc(f.exact_name||f.label)}</h3><p>${f.label}${f.registration?' - '+esc(f.registration):''}</p><p>Status: ${esc(f.status)}</p><p>${esc(f.verified_label)} ${esc(f.verified_on)}</p><p>${esc(f.city||'')}</p></div>`).join('');};document.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{familySection=b.dataset.sec;render();});document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{familyFilter=b.dataset.filter;render();});$('#q').oninput=draw;draw();}
-else if(page==='Rashan'){v.innerHTML=`<p class="muted">December 2026 onward. Checklist: rashan data added, portal status updated, pictures added to Drive, rashan cards added to Drive. No Drive link fields.</p><table><tr><th>Month</th><th>Family</th><th>Status</th><th>Assigned</th><th>Delivered by</th><th>Amount</th></tr>${D.rashan.map(r=>`<tr><td>${r.month}</td><td>${esc(r.label||('Family No. '+r.family_no))}</td><td>${esc(r.status)}</td><td>${esc(r.assigned_to||'')}</td><td>${esc(r.delivered_by||'')}</td><td>${r.amount?money(r.amount):''}</td></tr>`).join('')}</table>`;}
-else if(page==='Member Progress'){v.innerHTML='<table><tr><th>Member</th><th>Access</th><th>RG</th><th>Donations</th><th>Rashan pending</th></tr>'+D.members.map(m=>`<tr><td><b>${esc(m.name)}</b><br>${m.member_id}</td><td>${esc(m.access)} - ${esc(m.title||m.role)}</td><td>RG ${m.rg}</td><td>${money(D.donations.filter(d=>d.member_id===m.member_id).reduce((a,d)=>a+Number(d.amount),0))}</td><td>${D.rashan.filter(r=>r.assigned_to===m.name&&String(r.status).toLowerCase()!=='delivered').length}</td></tr>`).join('')+'</table>';}
-else if(page==='Audit'){const now=new Date(),day=now.getDate(),month=now.toISOString().slice(0,7);const pending=D.rashan.filter(r=>r.month===month&&String(r.status).toLowerCase()!=='delivered').length;const items=[['Rashan not delivered after 2nd',day>2?pending:0],['Operations sheet not completed',D.rashan.filter(r=>r.month===month&&!r.status).length],['New verified families data not uploaded',D.families.filter(f=>String(f.addition_month).includes(month)&&!f.verified_on).length],['Finance clearance pending at 5th',day>=5?D.expenses.filter(e=>e.month===month&&e.category==='Pending clearance').length:0]];v.innerHTML='<div class="grid">'+items.map(x=>`<div class="card"><h3>${x[0]}</h3><div class="big">${x[1]}</div><p>${x[1]?'Action needed':'Clear'}</p></div>`).join('')+'</div><p class="muted">Major checks only.</p>';}
-else{const kind={HR:'hr',BDD:'blood',Graphics:'graphics',Notices:'notice'}[page];const rows=D.records.filter(r=>r.kind===kind);v.innerHTML=`<div class="grid">${rows.map(r=>`<div class="card"><span class="pill">${esc(r.status||page)}</span><h3>${esc(r.title)}</h3><p>${esc(r.body)}</p><p>${esc(r.month||'')}</p></div>`).join('')||'<div class="card">No records yet.</div>'}</div><div class="card" style="margin-top:16px"><h3>Add ${page} record</h3><label>Title<input id="rt"></label><label>Details<textarea id="rb"></textarea></label><label>Month<input id="rm" type="month" min="2026-12"></label><label>Status<input id="rs"></label><button class="action" id="saveRecord">Save</button><p id="rmsg"></p></div>`;$('#saveRecord').onclick=async()=>{try{await api('/api/record',{kind,title:$('#rt').value,body:$('#rb').value,month:$('#rm').value,status:$('#rs').value});D=await api('/api/bootstrap');render();}catch(e){$('#rmsg').textContent=e.message;}};}
+const $=s=>document.querySelector(s);
+const money=n=>'PKR '+Number(n||0).toLocaleString('en-PK');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function formatDate(value,options={}){
+  if(value===null||value===undefined||value==='')return '';
+  if(value instanceof Date&&!Number.isNaN(value.getTime())){
+    const d=String(value.getDate()).padStart(2,'0'),m=String(value.getMonth()+1).padStart(2,'0'),y=value.getFullYear();
+    return options.monthName?`${MONTHS[value.getMonth()]} ${y}`:`${d}/${m}/${y}`;
+  }
+  const s=String(value).trim();
+  let match=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/);
+  if(match)return options.monthName?`${MONTHS[Number(match[2])-1]} ${match[1]}`:`${match[3]}/${match[2]}/${match[1]}`;
+  match=s.match(/^(\d{4})[-/](\d{1,2})$/);
+  if(match){const m=String(match[2]).padStart(2,'0');return options.monthName?`${MONTHS[Number(m)-1]} ${match[1]}`:`${m}/${match[1]}`;}
+  match=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(match)return `${String(match[1]).padStart(2,'0')}/${String(match[2]).padStart(2,'0')}/${match[3]}`;
+  match=s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+  if(match)return `${String(match[3]).padStart(2,'0')}/${String(match[2]).padStart(2,'0')}/${match[1]}`;
+  match=s.match(/^([A-Za-z]+)\s+(\d{4})$/);
+  if(match){const idx=MONTHS.findIndex(m=>m.toLowerCase()===match[1].toLowerCase());if(idx>=0)return options.monthName?`${MONTHS[idx]} ${match[2]}`:`${String(idx+1).padStart(2,'0')}/${match[2]}`;}
+  const parsed=new Date(s);
+  if(!Number.isNaN(parsed.getTime())&&/\d/.test(s))return formatDate(parsed,options);
+  return s.replace(/[\u2014\u2013]/g,'-');
 }
-function theme(){document.body.classList.toggle('dark');localStorage.theme=document.body.classList.contains('dark')?'dark':'light';}
-$('#themeBtn').onclick=theme;$('#themeBtn2').onclick=theme;if(localStorage.theme==='dark')document.body.classList.add('dark');
-$('#logoutBtn').onclick=async()=>{await api('/api/logout',{}).catch(()=>{});localStorage.removeItem('token');location.reload();};
-if(localStorage.token){api('/api/bootstrap').then(d=>{D=d;$('#login').classList.add('hidden');$('#app').classList.remove('hidden');renderNav();render();}).catch(()=>localStorage.removeItem('token'));}
+const initials=name=>String(name||'Member').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase();
+const cleanText=s=>String(s??'').replace(/[\u2014\u2013]/g,'-');
+
+const ICONS={
+  Dashboard:'<path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10v9h11v-9"/><path d="M10 19v-5h4v5"/>',
+  Members:'<circle cx="9" cy="8" r="3.5"/><path d="M3.5 20c.7-3.4 2.8-5 5.5-5s4.8 1.6 5.5 5"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.1M17.8 15.4c1.5.8 2.4 2.3 2.8 4.6"/>',
+  'Member Progress':'<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+  Finance:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M7 15h4"/>',
+  'RG Donations':'<path d="M12 21s-7-4.6-9.3-9A5.4 5.4 0 0 1 12 6.4 5.4 5.4 0 0 1 21.3 12C19 16.4 12 21 12 21Z"/>',
+  Families:'<path d="M4 20v-8l8-6 8 6v8"/><path d="M9 20v-6h6v6"/>',
+  Rashan:'<path d="M4 8h16l-1.5 11h-13L4 8Z"/><path d="M8 8a4 4 0 0 1 8 0"/>',
+  'Rozgaar and Education':'<path d="M4 19V6a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z"/><path d="M4 19a2 2 0 0 0 2 2h13"/>',
+  'Blood Appeals':'<path d="M12 3s6 6.2 6 11a6 6 0 0 1-12 0c0-4.8 6-11 6-11Z"/>',
+  'HR and Buffer':'<circle cx="12" cy="8" r="4"/><path d="M4.5 21c.8-4 3.6-6 7.5-6s6.7 2 7.5 6"/>',
+  Audit:'<path d="M12 3 5 6v5c0 4.7 2.9 8.2 7 10 4.1-1.8 7-5.3 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/>',
+  'Graphics Calendar':'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  Reminders:'<path d="M18 9a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 21h4"/>',
+  'Notices and Events':'<path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/>',
+  'Import Records':'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/>',
+  'Real Data Readiness':'<path d="M5 12h14M12 5v14"/><circle cx="12" cy="12" r="9"/>',
+  'My Profile':'<circle cx="12" cy="8" r="4"/><path d="M4.5 21c.8-4 3.6-6 7.5-6s6.7 2 7.5 6"/>',
+  More:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  Search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
+  Eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>',
+  Shield:'<path d="M12 3 5 6v5c0 4.7 2.9 8.2 7 10 4.1-1.8 7-5.3 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/>',
+  Sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  Moon:'<path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/>',
+  Logout:'<path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/><path d="M15 8l4 4-4 4M19 12H9"/>',
+  Wallet:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h5v3h-5a1.5 1.5 0 0 1 0-3Z"/>',
+  Calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  Check:'<path d="m5 12 4 4L19 6"/>'
+};
+const icon=name=>`<span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[name]||ICONS.Dashboard}</svg></span>`;
+const PAGE_META={
+  Dashboard:'Your chapter record for this month',
+  Members:'Chapter members, roles and RG assignments',
+  'Member Progress':'Admin view of every member contribution and pending work',
+  Finance:'Donations, expenses and Chapter Backup from December 2026',
+  'RG Donations':'RG targets, collection and remaining amount',
+  Families:'Rashan and Rozgaar families with verification status',
+  Rashan:'Monthly assignments, delivery status and checklist',
+  'Rozgaar and Education':'Rozgaar families, education cases and follow up',
+  'Blood Appeals':'Blood donation appeals and case details',
+  'HR and Buffer':'New member inductions and Buffer progress',
+  Audit:'Major checks only',
+  'Graphics Calendar':'Planned graphics and ready checks',
+  Reminders:'Pending work that needs attention',
+  'Notices and Events':'Chapter announcements and upcoming events',
+  'Import Records':'Sheet auto update and record import status',
+  'Real Data Readiness':'Live data scope and launch checks',
+  'My Profile':'Your profile, digital card and password'
+};
+const PAGE_ORDER=Object.keys(PAGE_META);
+let D=null,page='Dashboard',familySection='Rashan',familyFilter='All',memberRg='All',financeMonth='All',rashanFilter='All';
+
+async function api(path,body){
+  const r=await fetch(window.PORTAL_API+path,{
+    method:body?'POST':'GET',
+    headers:{'content-type':'application/json',authorization:'Bearer '+(localStorage.token||'')},
+    body:body?JSON.stringify(body):undefined
+  });
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||'Request failed');
+  return d;
+}
+function toast(text){
+  const t=$('#toast');t.textContent=text;t.classList.remove('hidden');
+  clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.add('hidden'),3200);
+}
+function setThemeIcons(){
+  const dark=document.documentElement.classList.contains('dark');
+  $('#themeBtn').innerHTML=`<svg viewBox="0 0 24 24">${dark?ICONS.Sun:ICONS.Moon}</svg>`;
+  $('#themeBtn2').innerHTML=`<svg viewBox="0 0 24 24">${dark?ICONS.Sun:ICONS.Moon}</svg>`;
+}
+function toggleTheme(){
+  document.documentElement.classList.toggle('dark');
+  localStorage.setItem('kk-portal-theme',document.documentElement.classList.contains('dark')?'dark':'light');
+  setThemeIcons();
+}
+$('#showPw').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Eye}</svg>`;
+document.querySelector('.shield').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Shield}</svg>`;
+$('#logoutBtn').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Logout}</svg>`;
+$('#logoutBtn2').innerHTML=`<svg viewBox="0 0 24 24">${ICONS.Logout}</svg>`;
+setThemeIcons();
+$('#themeBtn').onclick=toggleTheme;
+$('#themeBtn2').onclick=toggleTheme;
+$('#showPw').onclick=()=>{
+  const p=$('#password');p.type=p.type==='password'?'text':'password';
+  $('#showPw').setAttribute('aria-label',p.type==='password'?'Show password':'Hide password');
+  $('#showPw').title=p.type==='password'?'Show password':'Hide password';
+};
+$('#loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const btn=$('#loginBtn');
+  try{
+    $('#loginError').classList.add('hidden');btn.disabled=true;btn.textContent='Signing in...';
+    const d=await api('/api/login',{member_id:$('#memberId').value,password:$('#password').value});
+    localStorage.token=d.token;showLoading(d);
+    D=await api('/api/bootstrap');
+    setTimeout(()=>{enterApp();if(D.must_change){page='My Profile';renderNav();render();}},900);
+  }catch(err){
+    $('#loading').classList.add('hidden');
+    $('#loginError').textContent=err.message;$('#loginError').classList.remove('hidden');
+  }finally{btn.disabled=false;btn.textContent='Log in to portal';}
+});
+function showLoading(d){
+  $('#loading').classList.remove('hidden');
+  $('#loadName').textContent=d.member.name;
+  $('#loadMeta').textContent=`${d.member.title||d.member.role} · ${d.member.member_id}`;
+  if(d.photo){$('#loadPhoto').src=d.photo;$('#loadPhoto').classList.remove('hidden');$('#loadInitials').classList.add('hidden');}
+  else{$('#loadPhoto').classList.add('hidden');$('#loadInitials').classList.remove('hidden');$('#loadInitials').textContent=initials(d.member.name);}
+}
+function enterApp(){
+  $('#loading').classList.add('hidden');$('#login').classList.add('hidden');$('#app').classList.remove('hidden');
+  $('#sideName').textContent=D.member.name;
+  $('#sideRole').textContent=D.member.title||D.member.role;
+  $('#sideId').textContent=D.member.member_id;
+  $('#mobileMember').textContent=`${D.member.name} · ${D.member.member_id}`;
+  if(D.photo){$('#sidePhoto').src=D.photo;$('#sidePhoto').classList.remove('hidden');$('#sideInitials').classList.add('hidden');}
+  else{$('#sidePhoto').classList.add('hidden');$('#sideInitials').classList.remove('hidden');$('#sideInitials').textContent=initials(D.member.name);}
+  $('#topDate').textContent=formatDate(new Date());
+  renderNav();render();
+}
+async function logout(){await api('/api/logout',{}).catch(()=>{});localStorage.removeItem('token');location.reload();}
+$('#logoutBtn').onclick=logout;$('#logoutBtn2').onclick=logout;
+
+function isRozgaarLead(){return D.permissions.admin||String(D.member.area||'').toLowerCase().includes('rozgaar')||String(D.member.role||'').toLowerCase().includes('rozgaar');}
+function visiblePages(){
+  return PAGE_ORDER.filter(p=>{
+    if(p==='Member Progress'||p==='Import Records'||p==='Real Data Readiness')return D.permissions.admin;
+    if(p==='Audit')return D.permissions.audit;
+    if(p==='HR and Buffer')return D.permissions.hr;
+    if(p==='Graphics Calendar')return D.permissions.graphics;
+    if(p==='Rozgaar and Education')return isRozgaarLead()||D.permissions.documentation;
+    return true;
+  });
+}
+function auditItems(){
+  const now=new Date(),day=now.getDate(),month=now.toISOString().slice(0,7);
+  const pending=D.rashan.filter(r=>r.month===month&&String(r.status||'').toLowerCase()!=='delivered').length;
+  return [
+    {title:'Rashan not delivered after the 2nd',count:day>2?pending:0,detail:`Monthly rashan delivery for ${formatDate(month,{monthName:true})}`},
+    {title:'Operations sheet not completed',count:D.rashan.filter(r=>r.month===month&&!r.status).length,detail:'Delivery status still missing in Operations record'},
+    {title:'New verified families data not uploaded',count:D.families.filter(f=>String(f.addition_month||'').startsWith(month)&&!f.verified_on).length,detail:'Verification data for new families this month'},
+    {title:'Finance clearance pending at the 5th',count:day>=5?D.expenses.filter(e=>e.month===month&&String(e.category||'').toLowerCase().includes('pending')).length:0,detail:'Finance clearance due by the 5th of the month'}
+  ];
+}
+function badgeFor(p){
+  if(!D)return 0;
+  if(p==='Rashan')return D.rashan.filter(r=>String(r.status||'').toLowerCase()!=='delivered').length;
+  if(p==='Families')return D.families.filter(f=>String(f.status||'').toLowerCase().includes('pending')||String(f.status||'').toLowerCase().includes('reverification')).length;
+  if(p==='Audit')return auditItems().reduce((a,x)=>a+x.count,0);
+  if(p==='Blood Appeals')return D.records.filter(r=>r.kind==='blood'&&String(r.status||'').toLowerCase()!=='closed').length;
+  if(p==='Reminders')return reminderItems().length;
+  return 0;
+}
+function navButton(p){
+  const badge=badgeFor(p);
+  return `<button data-page="${esc(p)}" class="${p===page?'active':''}">${icon(p)}<span class="nav-text">${esc(p)}</span>${badge?`<span class="nav-badge">${badge}</span>`:''}</button>`;
+}
+function renderNav(){
+  const visible=visiblePages();
+  $('#nav').innerHTML=visible.map(navButton).join('');
+  const primary=['Dashboard','Rashan','Families','Finance'].filter(p=>visible.includes(p));
+  $('#bottomNav').innerHTML=primary.map(p=>{
+    const badge=badgeFor(p);
+    return `<button data-page="${esc(p)}" class="${p===page?'active':''}">${icon(p)}<span>${esc(p)}</span>${badge?`<span class="nav-badge">${badge}</span>`:''}</button>`;
+  }).join('')+`<button id="moreBtn" class="${primary.includes(page)?'':'active'}">${icon('More')}<span>More</span></button>`;
+  $('#moreGrid').innerHTML=visible.map(p=>`<button data-page="${esc(p)}" class="${p===page?'active':''}">${icon(p)}<span>${esc(p)}</span></button>`).join('');
+  document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;$('#moreSheet').classList.add('hidden');renderNav();render();window.scrollTo({top:0,behavior:'smooth'});});
+  $('#moreBtn').onclick=()=>$('#moreSheet').classList.remove('hidden');
+}
+$('#closeMore').onclick=()=>$('#moreSheet').classList.add('hidden');
+$('#moreSheet').addEventListener('click',e=>{if(e.target.id==='moreSheet')$('#moreSheet').classList.add('hidden');});
+
+function totals(){
+  const don=D.donations.reduce((a,x)=>a+Number(x.amount||0),0);
+  const exp=D.expenses.reduce((a,x)=>a+Number(x.amount||0),0);
+  return{don,exp,backup:Number(D.settings.opening_balance||0)+don-exp};
+}
+function currentMonth(){return new Date().toISOString().slice(0,7);}
+function rgData(){
+  return [1,2,3,4].map(rg=>{
+    const members=D.members.filter(m=>Number(m.rg)===rg);
+    const collected=D.donations.filter(d=>Number(d.rg)===rg).reduce((a,d)=>a+Number(d.amount||0),0);
+    const target=Number(D.settings[`rg${rg}_target_2026-12`]||D.settings[`rg${rg}_target_${currentMonth()}`]||0);
+    return{rg,members,collected,target,lead:members.find(m=>m.rg_lead),percent:target?Math.min(100,Math.round(collected/target*100)):0};
+  });
+}
+function statusPill(status){
+  const s=String(status||'Pending'),low=s.toLowerCase();
+  const cls=low.includes('deliver')||low.includes('verified')&&!low.includes('pending')||low==='clear'||low==='closed'?'green':low.includes('pending')||low.includes('reverification')?'yellow':low.includes('reject')||low.includes('overdue')?'red':'';
+  return `<span class="pill ${cls}">${esc(cleanText(s))}</span>`;
+}
+function searchBox(id,placeholder){return `<label class="search-wrap"><svg viewBox="0 0 24 24">${ICONS.Search}</svg><input id="${id}" placeholder="${esc(placeholder)}"></label>`;}
+function downloadCsv(filename,rows){
+  const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=filename;a.click();URL.revokeObjectURL(a.href);
+}
+function reminderItems(){
+  const items=[];
+  const pendingRashan=D.rashan.filter(r=>String(r.status||'').toLowerCase()!=='delivered');
+  if(pendingRashan.length)items.push({title:'Rashan delivery pending',detail:`${pendingRashan.length} record${pendingRashan.length===1?'':'s'} still not delivered`,page:'Rashan'});
+  const pendingFamilies=D.families.filter(f=>String(f.status||'').toLowerCase().includes('pending')||String(f.status||'').toLowerCase().includes('reverification'));
+  if(pendingFamilies.length)items.push({title:'Family verification pending',detail:`${pendingFamilies.length} families need verification or reverification`,page:'Families'});
+  auditItems().filter(x=>x.count>0).forEach(x=>items.push({title:x.title,detail:`${x.count} item${x.count===1?'':'s'} need action`,page:'Audit'}));
+  const blood=D.records.filter(r=>r.kind==='blood'&&String(r.status||'').toLowerCase()!=='closed');
+  if(blood.length)items.push({title:'Open blood appeals',detail:`${blood.length} appeal${blood.length===1?'':'s'} still open`,page:'Blood Appeals'});
+  if(D.must_change)items.push({title:'Set your new password',detail:'Your temporary password must be changed',page:'My Profile'});
+  return items;
+}
+function recordsOf(kind){return D.records.filter(r=>r.kind===kind);}
+
+function render(){
+  $('#pageTitle').textContent=page;
+  $('#pageSub').textContent=PAGE_META[page]||'';
+  $('#mustChange').classList.toggle('hidden',!D.must_change);
+  const v=$('#view'),t=totals();
+  if(page==='Dashboard')renderDashboard(v,t);
+  else if(page==='Members')renderMembers(v);
+  else if(page==='Member Progress')renderProgress(v);
+  else if(page==='Finance')renderFinance(v,t);
+  else if(page==='RG Donations')renderRg(v);
+  else if(page==='Families')renderFamilies(v);
+  else if(page==='Rashan')renderRashan(v);
+  else if(page==='Rozgaar and Education')renderRozgaar(v);
+  else if(page==='Audit')renderAudit(v);
+  else if(page==='Reminders')renderReminders(v);
+  else if(page==='Import Records')renderImport(v);
+  else if(page==='Real Data Readiness')renderReadiness(v);
+  else if(page==='My Profile')renderProfile(v);
+  else renderRecords(v);
+}
+
+function renderDashboard(v,t){
+  const own=rgData().find(x=>x.rg===Number(D.member.rg));
+  const month=currentMonth();
+  const monthRashan=D.rashan.filter(r=>r.month===month);
+  const delivered=monthRashan.filter(r=>String(r.status||'').toLowerCase()==='delivered').length;
+  const rashanPercent=monthRashan.length?Math.round(delivered/monthRashan.length*100):0;
+  const rashanFamilies=D.families.filter(f=>f.section==='Rashan').length;
+  const rozgaarFamilies=D.families.filter(f=>f.section==='Rozgaar').length;
+  const pendingFamilies=D.families.filter(f=>String(f.status||'').toLowerCase().includes('pending')||String(f.status||'').toLowerCase().includes('reverification'));
+  const notices=recordsOf('notice').slice(0,4);
+  const maxRg=Math.max(1,...rgData().map(x=>x.collected));
+  const firstName=String(D.member.name||'Member').split(' ')[0];
+  v.innerHTML=`
+    <div class="greeting"><h2>Assalam-o-Alaikum, ${esc(firstName)}</h2><p>${esc(D.member.title||D.member.role)} · ${esc(D.member.member_id)} · ${formatDate(month,{monthName:true})}</p></div>
+    <section class="hero"><div class="hero-content">
+      <div class="hero-top"><div><p class="eyebrow">CHAPTER OVERVIEW</p><h2>Kaar-e-Kamal Attock</h2><p>Finance, verified families and monthly rashan delivery in one private record.</p></div><span class="pill yellow">RG ${esc(D.member.rg)}${D.member.rg_lead?' Lead':''}</span></div>
+      <div class="hero-stats">
+        <div class="hero-stat"><div class="icon-tile"><svg viewBox="0 0 24 24">${ICONS.Wallet}</svg></div><span>${D.permissions.finance?'Donations':'Your RG collected'}</span><strong>${money(D.permissions.finance?t.don:own?.collected)}</strong></div>
+        <div class="hero-stat"><div class="icon-tile"><svg viewBox="0 0 24 24">${ICONS.Families}</svg></div><span>Families</span><strong>${D.families.length}</strong></div>
+        <div class="hero-stat"><div class="icon-tile"><svg viewBox="0 0 24 24">${ICONS.Rashan}</svg></div><span>Rashan delivered</span><strong>${delivered}/${monthRashan.length}</strong></div>
+        <div class="hero-stat"><div class="icon-tile"><svg viewBox="0 0 24 24">${ICONS.Members}</svg></div><span>Members</span><strong>${D.members.length}</strong></div>
+      </div>
+      <div class="hero-progress"><div class="hero-progress-head"><span>Monthly rashan progress · ${formatDate(month,{monthName:true})}</span><strong>${rashanPercent}%</strong></div><div class="progress"><i style="width:${rashanPercent}%"></i></div></div>
+    </div></section>
+    <div class="grid-2">
+      <section class="card"><h3>RG collection</h3><p class="sub">December 2026 onward</p>${rgData().filter(x=>D.permissions.finance||x.rg===Number(D.member.rg)).map(x=>`<div class="bar-row"><strong>RG ${x.rg}</strong><div class="bar-track"><i style="width:${Math.round(x.collected/maxRg*100)}%"></i></div><span class="bar-value">${money(x.collected)}</span></div>`).join('')}</section>
+      <section class="card"><h3>Families</h3><p class="sub">Rashan and Rozgaar sections</p><div class="donut-wrap"><div class="donut" style="background:conic-gradient(var(--accent) 0 ${D.families.length?rashanFamilies/D.families.length*100:0}%,var(--yellow) ${D.families.length?rashanFamilies/D.families.length*100:0}% 100%)"><strong>${D.families.length}</strong></div><div class="legend"><span><i></i>Rashan families · ${rashanFamilies}</span><span><i class="yellow"></i>Rozgaar families · ${rozgaarFamilies}</span><span>Pending verification · ${pendingFamilies.length}</span></div></div></section>
+      <section class="card"><h3>Your RG target</h3><p class="sub">RG ${esc(D.member.rg)} · Lead ${esc(own?.lead?.name||'Not assigned')}</p><div class="big">${money(own?.collected)}</div><p class="sub">Target ${money(own?.target)} · Remaining ${money(Math.max(0,(own?.target||0)-(own?.collected||0)))}</p><div class="progress"><i style="width:${own?.percent||0}%"></i></div></section>
+      <section class="card"><h3>Pending work</h3><div class="list-rows">${reminderItems().slice(0,5).map(x=>`<div class="list-row"><div><strong>${esc(x.title)}</strong><span>${esc(x.detail)}</span></div><button class="secondary" data-go="${esc(x.page)}">Open</button></div>`).join('')||'<div class="empty"><strong>All clear</strong>No pending work right now.</div>'}</div></section>
+      <section class="card"><h3>Verification</h3><div class="list-rows"><div class="list-row"><div><strong>Verified families</strong><span>Rashan and Rozgaar</span></div><b>${D.families.filter(f=>String(f.status||'').toLowerCase().includes('verified')).length}</b></div><div class="list-row"><div><strong>Pending</strong><span>Verification or reverification</span></div><b>${pendingFamilies.length}</b></div></div></section>
+      <section class="card"><h3>Announcements and events</h3><div class="list-rows">${notices.map(r=>`<div class="list-row"><div><strong>${esc(cleanText(r.title))}</strong><span>${esc(cleanText(r.body))}</span></div><b>${formatDate(r.month)}</b></div>`).join('')||'<div class="empty"><strong>No announcements</strong>New notices will appear here.</div>'}</div></section>
+    </div>`;
+  bindGo(v);
+}
+function bindGo(root){root.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{page=b.dataset.go;renderNav();render();window.scrollTo({top:0,behavior:'smooth'});});}
+
+function renderMembers(v){
+  v.innerHTML=`<div class="toolbar">${searchBox('q','Search member, ID, role or RG')}${['All','1','2','3','4'].map(r=>`<button data-rg="${r}" class="${memberRg===r?'active':''}">${r==='All'?'All members':'RG '+r}</button>`).join('')}<button id="exportMembers" class="secondary">Export CSV</button></div><div id="list" class="grid"></div>`;
+  const draw=()=>{
+    const q=$('#q').value.toLowerCase();
+    const rows=D.members.filter(m=>memberRg==='All'||String(m.rg)===memberRg).filter(m=>JSON.stringify({...m,joining_date:formatDate(m.joining_date)}).toLowerCase().includes(q));
+    $('#list').innerHTML=rows.map(m=>`<article class="card"><div class="member-cell"><div class="avatar-initials">${esc(initials(m.name))}</div><div><strong>${esc(m.name)}</strong><small>${esc(m.member_id)}</small></div></div><p>${esc(m.title||m.role)}${m.area?' · '+esc(m.area):''}</p><p><span class="pill">RG ${esc(m.rg)}${m.rg_lead?' Lead':''}</span> <span class="pill yellow">${esc(m.access)}</span></p><div class="detail-list"><div class="detail-row"><span>Joining date</span><strong>${formatDate(m.joining_date)}</strong></div>${m.phone?`<div class="detail-row"><span>Phone</span><strong>${esc(m.phone)}</strong></div>`:''}</div></article>`).join('')||'<div class="card empty"><strong>No members found</strong>Try a different search.</div>';
+  };
+  $('#q').oninput=draw;
+  v.querySelectorAll('[data-rg]').forEach(b=>b.onclick=()=>{memberRg=b.dataset.rg;render();});
+  $('#exportMembers').onclick=()=>downloadCsv('members.csv',[['Member ID','Name','Role','Access','RG','Joining date'],...D.members.map(m=>[m.member_id,m.name,m.title||m.role,m.access,'RG '+m.rg,formatDate(m.joining_date)])]);
+  draw();
+}
+
+function renderProgress(v){
+  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">Members</p><div class="big">${D.members.length}</div></div><div class="card"><p class="kpi-label">Donations</p><div class="big">${money(totals().don)}</div></div><div class="card"><p class="kpi-label">Rashan pending</p><div class="big">${D.rashan.filter(r=>String(r.status||'').toLowerCase()!=='delivered').length}</div></div></div>
+  <div class="section-head"><div><h2>Member progress</h2><p>Admin only. Donations from December 2026 onward.</p></div><button id="exportProgress" class="secondary">Export CSV</button></div>
+  <div class="toolbar">${searchBox('q','Search member, ID, role or RG')}</div><div id="list"></div>`;
+  const rows=()=>D.members.map(m=>({m,don:D.donations.filter(d=>d.member_id===m.member_id).reduce((a,d)=>a+Number(d.amount||0),0),pending:D.rashan.filter(r=>r.assigned_to===m.name&&String(r.status||'').toLowerCase()!=='delivered').length}));
+  const draw=()=>{
+    const q=$('#q').value.toLowerCase();
+    $('#list').innerHTML=`<div class="table-wrap"><table><thead><tr><th>Member</th><th>Access</th><th>RG</th><th>Joining date</th><th>Donations</th><th>Rashan pending</th></tr></thead><tbody>${rows().filter(x=>JSON.stringify(x.m).toLowerCase().includes(q)).map(x=>`<tr><td><div class="member-cell"><div class="avatar-initials">${esc(initials(x.m.name))}</div><div><strong>${esc(x.m.name)}</strong><small>${esc(x.m.member_id)}</small></div></div></td><td>${esc(x.m.access)}<small>${esc(x.m.title||x.m.role)}</small></td><td>RG ${esc(x.m.rg)}${x.m.rg_lead?' Lead':''}</td><td>${formatDate(x.m.joining_date)}</td><td><strong>${money(x.don)}</strong></td><td>${x.pending}</td></tr>`).join('')}</tbody></table></div>`;
+  };
+  $('#q').oninput=draw;draw();
+  $('#exportProgress').onclick=()=>downloadCsv('member-progress.csv',[['Member ID','Name','Access','Role','RG','Joining date','Donations','Rashan pending'],...rows().map(x=>[x.m.member_id,x.m.name,x.m.access,x.m.title||x.m.role,'RG '+x.m.rg,formatDate(x.m.joining_date),x.don,x.pending])]);
+}
+
+function renderFinance(v,t){
+  const months=[...new Set(D.donations.map(d=>d.month).filter(Boolean))].sort().reverse();
+  const categories=['Current Member','Former Member','External Donor'].map(c=>({c,total:D.donations.filter(d=>d.category===c).reduce((a,d)=>a+Number(d.amount||0),0)}));
+  const maxCat=Math.max(1,...categories.map(x=>x.total));
+  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">Donations</p><div class="big">${money(t.don)}</div><p class="sub">December 2026 onward</p></div><div class="card"><p class="kpi-label">Expenses</p><div class="big">${money(t.exp)}</div><p class="sub">Recorded expenses</p></div>${D.permissions.finance?`<div class="card"><p class="kpi-label">Chapter Backup</p><div class="big">${money(t.backup)}</div><p class="sub">Opening balance plus donations minus expenses</p></div>`:''}</div>
+  <div class="section-head"><div><h2>Donation categories</h2><p>Current members, former members and external donors stay separate.</p></div></div>
+  <section class="card">${categories.map(x=>`<div class="bar-row"><strong>${esc(x.c.split(' ')[0])}</strong><div class="bar-track"><i style="width:${Math.round(x.total/maxCat*100)}%"></i></div><span class="bar-value">${money(x.total)}</span></div>`).join('')}</section>
+  <div class="section-head"><div><h2>Donation records</h2><p>Month and weekday records keep their original month. No exact day is invented.</p></div><button id="exportFinance" class="secondary">Export CSV</button></div>
+  <div class="toolbar">${searchBox('q','Search donor, category, RG or date')}<select id="monthFilter"><option value="All">All months</option>${months.map(m=>`<option value="${esc(m)}" ${financeMonth===m?'selected':''}>${formatDate(m)}</option>`).join('')}</select></div><div id="list"></div>`;
+  const filtered=()=>{const q=$('#q').value.toLowerCase();return D.donations.filter(d=>financeMonth==='All'||d.month===financeMonth).filter(d=>JSON.stringify({...d,month:formatDate(d.month)}).toLowerCase().includes(q));};
+  const draw=()=>{
+    const rows=filtered();
+    $('#list').innerHTML=rows.length?`<div class="table-wrap"><table><thead><tr><th>Date</th><th>Weekday</th><th>Donor</th><th>Category</th><th>RG</th><th>Amount</th></tr></thead><tbody>${rows.slice(0,500).map(d=>`<tr><td>${formatDate(d.month)}</td><td>${esc(d.weekday||'')}</td><td><strong>${esc(cleanText(d.donor_name||'RG collection'))}</strong>${d.member_id?`<small>${esc(d.member_id)}</small>`:''}</td><td>${statusPill(d.category||'External Donor')}</td><td>${d.rg?'RG '+esc(d.rg):''}</td><td><strong>${money(d.amount)}</strong></td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty"><strong>No donation records</strong>Try a different search or month.</div>';
+  };
+  $('#q').oninput=draw;$('#monthFilter').onchange=e=>{financeMonth=e.target.value;draw();};draw();
+  $('#exportFinance').onclick=()=>downloadCsv('finance-donations.csv',[['Date','Weekday','Donor','Member ID','Category','RG','Amount'],...filtered().map(d=>[formatDate(d.month),d.weekday||'',d.donor_name||'RG collection',d.member_id||'',d.category||'',d.rg?'RG '+d.rg:'',d.amount])]);
+}
+
+function renderRg(v){
+  const rows=rgData().filter(x=>D.permissions.finance||x.rg===Number(D.member.rg));
+  v.innerHTML=`<div class="grid">${rows.map(x=>`<article class="card"><div class="family-top"><span class="pill navy">RG ${x.rg}</span><span class="pill yellow">${x.percent}%</span></div><h3 style="margin-top:16px">${esc(x.lead?.name||'Lead not assigned')}</h3><p class="sub">RG Lead · ${x.members.length} members</p><div class="big">${money(x.collected)}</div><p class="sub">Target ${money(x.target)} · Remaining ${money(Math.max(0,x.target-x.collected))}</p><div class="progress"><i style="width:${x.percent}%"></i></div><div class="detail-list" style="margin-top:14px"><div class="detail-row"><span>Target month</span><strong>${formatDate('2026-12')}</strong></div><div class="detail-row"><span>Members</span><strong>${x.members.length}</strong></div></div></article>`).join('')}</div>`;
+}
+
+function familyMatchesFilter(f){
+  const status=String(f.status||'').toLowerCase();
+  if(familyFilter==='All')return true;
+  if(familyFilter==='Verified')return status.includes('verified')&&!status.includes('pending')&&!status.includes('reverification');
+  if(familyFilter==='Pending')return status.includes('pending');
+  if(familyFilter==='Reverification')return status.includes('reverification');
+  return true;
+}
+function renderFamilies(v){
+  const sectionCounts={Rashan:D.families.filter(f=>f.section==='Rashan').length,Rozgaar:D.families.filter(f=>f.section==='Rozgaar').length};
+  const filterCounts={All:D.families.filter(f=>f.section===familySection).length,Verified:D.families.filter(f=>f.section===familySection&&familyMatchesFilter({...f,status:f.status})&&String(f.status||'').toLowerCase().includes('verified')&&!String(f.status||'').toLowerCase().includes('pending')).length,Pending:D.families.filter(f=>f.section===familySection&&String(f.status||'').toLowerCase().includes('pending')).length,Reverification:D.families.filter(f=>f.section===familySection&&String(f.status||'').toLowerCase().includes('reverification')).length};
+  v.innerHTML=`<div class="toolbar">${['Rashan','Rozgaar'].map(s=>`<button data-sec="${s}" class="${familySection===s?'section-active':''}">${s} Families<span class="count-badge">${sectionCounts[s]}</span></button>`).join('')}</div>
+  <div class="toolbar">${['All','Verified','Pending','Reverification'].map(s=>`<button data-filter="${s}" class="${familyFilter===s?'filter-active':''}">${s}<span class="count-badge">${filterCounts[s]}</span></button>`).join('')}${searchBox('q','Search Family No., area or date')}<button id="exportFamilies" class="secondary">Export CSV</button></div>
+  <div id="list" class="grid"></div>`;
+  const filtered=()=>{const q=$('#q').value.toLowerCase();return D.families.filter(f=>f.section===familySection).filter(familyMatchesFilter).filter(f=>JSON.stringify({...f,verified_on:formatDate(f.verified_on),addition_month:formatDate(f.addition_month)}).toLowerCase().includes(q));};
+  const draw=()=>{
+    const rows=filtered();
+    $('#list').innerHTML=rows.map(f=>`<article class="card family-card"><div class="family-top"><span class="pill ${f.section==='Rozgaar'?'yellow':''}">${esc(f.section)}</span>${statusPill(f.status)}</div><h3>${esc(cleanText(f.exact_name||f.label))}</h3><p class="family-meta">${esc(f.label)}${f.registration?' · Registration '+esc(f.registration):''}${f.city?' · '+esc(cleanText(f.city)):''}</p><div class="family-details"><span><span>${esc(f.verified_label||'Verified on')}</span><b>${formatDate(f.verified_on)}</b></span><span><span>Family added</span><b>${formatDate(f.addition_month)}</b></span><span><span>Members</span><b>${esc(f.members_count||'')}</b></span>${f.address?`<span><span>Address</span><b>${esc(cleanText(f.address))}</b></span>`:''}${f.phone?`<span><span>Phone</span><b>${esc(f.phone)}</b></span>`:''}${f.verified_by?`<span><span>Verified by</span><b>${esc(cleanText(f.verified_by))}</b></span>`:''}${f.delivery_responsibility?`<span><span>Delivery responsibility</span><b>${esc(cleanText(f.delivery_responsibility))}</b></span>`:''}</div></article>`).join('')||'<div class="card empty"><strong>No families found</strong>Try a different section, filter or search.</div>';
+  };
+  v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{familySection=b.dataset.sec;render();});
+  v.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{familyFilter=b.dataset.filter;render();});
+  $('#q').oninput=draw;draw();
+  $('#exportFamilies').onclick=()=>downloadCsv('families.csv',[['Family','Section','Status','Verified label','Verified date','Family added'],...filtered().map(f=>[f.exact_name||f.label,f.section,f.status,f.verified_label||'Verified on',formatDate(f.verified_on),formatDate(f.addition_month)])]);
+}
+
+function renderRashan(v){
+  const delivered=D.rashan.filter(r=>String(r.status||'').toLowerCase()==='delivered').length;
+  const pending=D.rashan.length-delivered;
+  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">Records</p><div class="big">${D.rashan.length}</div><p class="sub">December 2026 onward</p></div><div class="card"><p class="kpi-label">Delivered</p><div class="big">${delivered}</div></div><div class="card"><p class="kpi-label">Pending</p><div class="big">${pending}</div></div></div>
+  <div class="section-head"><div><h2>Delivery checklist</h2><p>Director Operations confirms these four items. No Drive link fields are used.</p></div></div>
+  <div class="checklist">${['Rashan data added','Portal status updated','Pictures added to Drive','Rashan cards added to Drive'].map(x=>`<div class="check-item"><i>✓</i><span>${x}</span></div>`).join('')}</div>
+  <div class="toolbar">${['All','Delivered','Pending'].map(s=>`<button data-rashan="${s}" class="${rashanFilter===s?'active':''}">${s}</button>`).join('')}${searchBox('q','Search family, member, status or date')}<button id="exportRashan" class="secondary">Export CSV</button></div><div id="list"></div>`;
+  const filtered=()=>{const q=$('#q').value.toLowerCase();return D.rashan.filter(r=>rashanFilter==='All'||(rashanFilter==='Delivered'?String(r.status||'').toLowerCase()==='delivered':String(r.status||'').toLowerCase()!=='delivered')).filter(r=>JSON.stringify({...r,month:formatDate(r.month),delivery_date:formatDate(r.delivery_date)}).toLowerCase().includes(q));};
+  const draw=()=>{
+    const rows=filtered();
+    $('#list').innerHTML=rows.length?`<div class="table-wrap"><table><thead><tr><th>Month</th><th>Family</th><th>Delivery date</th><th>Status</th><th>Assigned to</th><th>Delivered by</th><th>Amount</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${formatDate(r.month)}</td><td><strong>${esc(r.label||('Family No. '+r.family_no))}</strong>${r.registration?`<small>Registration ${esc(r.registration)}</small>`:''}</td><td>${formatDate(r.delivery_date)}</td><td>${statusPill(r.status||'Pending')}</td><td>${esc(cleanText(r.assigned_to||''))}</td><td>${esc(cleanText(r.delivered_by||''))}</td><td>${r.amount?money(r.amount):''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card empty"><strong>No rashan records yet</strong>December 2026 onward delivery records will appear here after Operations sheet update.</div>';
+  };
+  v.querySelectorAll('[data-rashan]').forEach(b=>b.onclick=()=>{rashanFilter=b.dataset.rashan;render();});
+  $('#q').oninput=draw;draw();
+  $('#exportRashan').onclick=()=>downloadCsv('rashan-delivery.csv',[['Month','Family','Delivery date','Status','Assigned to','Delivered by','Amount'],...filtered().map(r=>[formatDate(r.month),r.label||('Family No. '+r.family_no),formatDate(r.delivery_date),r.status||'Pending',r.assigned_to||'',r.delivered_by||'',r.amount||''])]);
+}
+
+function renderRozgaar(v){
+  const families=D.families.filter(f=>f.section==='Rozgaar');
+  const rows=recordsOf('rozgaar');
+  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">Rozgaar families</p><div class="big">${families.length}</div></div><div class="card"><p class="kpi-label">Cases</p><div class="big">${rows.length}</div></div></div>
+  <div class="section-head"><div><h2>Rozgaar families</h2><p>Kept separate from Rashan families.</p></div></div>
+  <div class="grid">${families.map(f=>`<article class="card family-card"><div class="family-top"><span class="pill yellow">Rozgaar</span>${statusPill(f.status)}</div><h3>${esc(cleanText(f.exact_name||f.label))}</h3><p class="family-meta">${esc(f.label)}${f.registration?' · Registration '+esc(f.registration):''}</p><div class="family-details"><span><span>${esc(f.verified_label||'Verified on')}</span><b>${formatDate(f.verified_on)}</b></span><span><span>Family added</span><b>${formatDate(f.addition_month)}</b></span></div></article>`).join('')}</div>
+  ${recordSection('rozgaar','Rozgaar and Education case',['Case title','Details','Month','Status'])}`;
+  bindRecordForm(v,'rozgaar');
+}
+
+function renderAudit(v){
+  const items=auditItems();
+  v.innerHTML=`<div class="grid">${items.map(x=>`<article class="card audit-card ${x.count?'action-needed':''}"><div class="family-top"><h3>${esc(x.title)}</h3>${statusPill(x.count?'Action needed':'Clear')}</div><div class="big">${x.count}</div><p class="sub">${esc(x.detail)}</p><p class="sub">Checked for ${formatDate(currentMonth())}</p></article>`).join('')}</div><p class="muted">Major checks only. Minor legacy gaps are not shown in Audit.</p>`;
+}
+function renderReminders(v){
+  const items=reminderItems();
+  v.innerHTML=items.length?`<div class="grid">${items.map(x=>`<article class="card"><span class="pill yellow">Reminder</span><h3 style="margin-top:14px">${esc(x.title)}</h3><p class="sub">${esc(x.detail)}</p><button class="action" data-go="${esc(x.page)}">Open ${esc(x.page)}</button></article>`).join('')}</div>`:'<div class="card empty"><strong>All clear</strong>No reminders right now.</div>';
+  bindGo(v);
+}
+function renderImport(v){
+  v.innerHTML=`<div class="grid">
+    <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Finance sheet</h3><p class="sub">Donations update from December 2026 onward. Summary rows are excluded and duplicate records are checked.</p><div class="detail-list"><div class="detail-row"><span>Donation records</span><strong>${D.donations.length}</strong></div><div class="detail-row"><span>Total</span><strong>${money(totals().don)}</strong></div></div></article>
+    <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Operations sheet</h3><p class="sub">Rashan delivery updates from December 2026 onward.</p><div class="detail-list"><div class="detail-row"><span>Rashan records</span><strong>${D.rashan.length}</strong></div></div></article>
+    <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Verification sheet</h3><p class="sub">Families update with Rashan and Rozgaar kept separate.</p><div class="detail-list"><div class="detail-row"><span>Families</span><strong>${D.families.length}</strong></div></div></article>
+  </div><section class="card" style="margin-top:16px"><h3>Sync schedule</h3><p class="sub">The three approved sheets are checked daily at 08:15. Unmatched names are reported for Admin review and are not guessed.</p><button id="refreshData" class="action">Refresh portal data</button></section>`;
+  $('#refreshData').onclick=async()=>{D=await api('/api/bootstrap');renderNav();render();toast('Portal data refreshed.');};
+}
+function renderReadiness(v){
+  const checks=[
+    ['Active members',D.members.length===53,`${D.members.length} members`],
+    ['Families',D.families.length===53,`${D.families.filter(f=>f.section==='Rashan').length} Rashan and ${D.families.filter(f=>f.section==='Rozgaar').length} Rozgaar`],
+    ['Finance scope',true,'December 2026 onward only'],
+    ['Rashan scope',true,'December 2026 onward only'],
+    ['Audit',true,'Major checks only'],
+    ['Expenses and Chapter Backup',D.expenses.length>0,D.expenses.length?`${D.expenses.length} expense records`:'Expenses sheet still needed for final backup']
+  ];
+  v.innerHTML=`<div class="grid">${checks.map(x=>`<article class="card"><div class="family-top"><h3>${esc(x[0])}</h3>${statusPill(x[1]?'Ready':'Pending')}</div><p class="sub">${esc(x[2])}</p><p class="sub">Checked ${formatDate(new Date())}</p></article>`).join('')}</div>`;
+}
+function renderProfile(v){
+  const m=D.member;
+  v.innerHTML=`<section class="digital">
+    <div class="digital-top"><p class="eyebrow">DIGITAL MEMBERSHIP CARD</p><img class="digital-logo" src="logo.png" alt="Kaar-e-Kamal logo"></div>
+    <div class="digital-main">${D.photo?`<img class="profile-photo" src="${D.photo}" alt="">`:`<div class="profile-initials">${esc(initials(m.name))}</div>`}<div><h2>${esc(m.name)}</h2><p>${esc(m.title||m.role)}</p><p>${esc(m.member_id)} · RG ${esc(m.rg)}${m.rg_lead?' Lead':''}</p></div></div>
+    <div class="digital-grid">
+      <div><span>Member ID</span><strong>${esc(m.member_id)}</strong></div>
+      <div><span>RG</span><strong>RG ${esc(m.rg)}${m.rg_lead?' Lead':''}</strong></div>
+      <div><span>Joining date</span><strong>${formatDate(m.joining_date)}</strong></div>
+      <div><span>Phone</span><strong>${esc(m.phone||'')}</strong></div>
+      <div><span>Chapter</span><strong>Attock</strong></div>
+      <div><span>Tenure</span><strong>2027-2028</strong></div>
+    </div>
+  </section>
+  <div class="grid-2" style="margin-top:16px">
+    <section class="card"><h3>Profile details</h3><div class="detail-list">
+      <div class="detail-row"><span>Joining date</span><strong>${formatDate(m.joining_date)}</strong></div>
+      <div class="detail-row"><span>RG number</span><strong>RG ${esc(m.rg)}</strong></div>
+      <div class="detail-row"><span>Phone</span><strong>${esc(m.phone||'')}</strong></div>
+      <div class="detail-row"><span>Blood group</span><strong>${esc(m.blood_group||'')}</strong></div>
+      <div class="detail-row"><span>Access</span><strong>${esc(m.access)}</strong></div>
+    </div></section>
+    <section class="card"><h3>${D.must_change?'Set your new password':'Change password'}</h3><p class="sub">Use at least 8 characters. Do not reuse your temporary password.</p><label class="field"><span>New password</span><input id="newPw" type="password" autocomplete="new-password"></label><p id="pwMsg" class="message"></p><button class="action" id="changePw" style="margin-top:16px">Save password</button></section>
+  </div>`;
+  $('#changePw').onclick=async()=>{
+    try{await api('/api/change-password',{password:$('#newPw').value});D.must_change=false;$('#pwMsg').textContent='Password saved.';$('#pwMsg').className='message success';renderNav();toast('Password saved.');}
+    catch(e){$('#pwMsg').textContent=e.message;$('#pwMsg').className='message error-text';}
+  };
+}
+
+const RECORD_CONFIG={
+  'Blood Appeals':{kind:'blood',intro:'Anyone in the organisation can submit a blood appeal. Attendant contact stays restricted by role.',labels:['Patient name and blood group','Disease or reason, hospital, city, attendant name and contact','Month','Status'],defaults:['','','','Open']},
+  'HR and Buffer':{kind:'hr',intro:'Track new member inductions, Buffer progress and completed tenure.',labels:['Member or applicant name','Induction and Buffer progress details','Month','Status'],defaults:['','','','Buffer']},
+  'Graphics Calendar':{kind:'graphics',intro:'Plan Friday donation appeals, monthly targets and ready checks one day before sharing.',labels:['Graphic title','Sharing plan and ready check details','Month','Status'],defaults:['','','','Planned']},
+  'Notices and Events':{kind:'notice',intro:'Chapter announcements, meetings and events for members.',labels:['Notice or event title','Details','Month','Status'],defaults:['','','','Published']}
+};
+function recordSection(kind,title,labels){
+  return `<div class="section-head"><div><h2>${esc(title)} records</h2><p>Saved records appear below with DD/MM/YYYY dates.</p></div></div>
+  <div id="recordList" class="grid"></div>
+  <section class="card" style="margin-top:16px"><h3>Add record</h3><div class="form-grid">
+    <label class="field"><span>${esc(labels[0])}</span><input id="rt"></label>
+    <label class="field"><span>${esc(labels[2])}</span><input id="rm" type="month" min="2026-12"></label>
+    <label class="field full"><span>${esc(labels[1])}</span><textarea id="rb"></textarea></label>
+    <label class="field"><span>${esc(labels[3])}</span><input id="rs"></label>
+  </div><p id="rmsg" class="message"></p><button class="action" id="saveRecord" style="margin-top:16px">Save record</button></section>`;
+}
+function drawRecords(kind){
+  const rows=recordsOf(kind);
+  $('#recordList').innerHTML=rows.map(r=>`<article class="card record-card"><div class="family-top"><span class="pill">${esc(cleanText(r.status||'Record'))}</span><span class="sub">${formatDate(r.month)}</span></div><h3>${esc(cleanText(r.title))}</h3><p>${esc(cleanText(r.body))}</p></article>`).join('')||'<div class="card empty"><strong>No records yet</strong>Add the first record below.</div>';
+}
+function bindRecordForm(v,kind){
+  drawRecords(kind);
+  $('#saveRecord').onclick=async()=>{
+    try{
+      await api('/api/record',{kind,title:$('#rt').value,body:$('#rb').value,month:$('#rm').value,status:$('#rs').value});
+      D=await api('/api/bootstrap');renderNav();render();toast('Record saved.');
+    }catch(e){$('#rmsg').textContent=e.message;$('#rmsg').className='message error-text';}
+  };
+}
+function renderRecords(v){
+  const cfg=RECORD_CONFIG[page]||RECORD_CONFIG['Notices and Events'];
+  let extra='';
+  if(page==='Graphics Calendar'){
+    const fridays=[];const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
+    for(let i=0;i<4;i++){fridays.push(new Date(d));d.setDate(d.getDate()+7);}
+    extra=`<div class="grid" style="margin-bottom:16px"><article class="card"><span class="pill yellow">Recurring</span><h3 style="margin-top:14px">Friday donation appeal</h3><p class="sub">Next dates: ${fridays.map(x=>formatDate(x)).join(', ')}</p><p class="sub">Ready check one day before sharing.</p></article><article class="card"><span class="pill">Monthly</span><h3 style="margin-top:14px">Monthly target graphic</h3><p class="sub">Prepare before the new month starts and check readiness one day before sharing.</p></article></div>`;
+  }
+  v.innerHTML=`<section class="card" style="margin-bottom:16px"><h3>${esc(page)}</h3><p class="sub">${esc(cfg.intro)}</p></section>${extra}${recordSection(cfg.kind,page,cfg.labels)}`;
+  if(cfg.defaults[3])$('#rs').value=cfg.defaults[3];
+  bindRecordForm(v,cfg.kind);
+}
+
+if(localStorage.token){
+  api('/api/bootstrap').then(d=>{D=d;enterApp();if(D.must_change){page='My Profile';renderNav();render();}}).catch(()=>localStorage.removeItem('token'));
+}
