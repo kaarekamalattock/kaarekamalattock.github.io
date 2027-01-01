@@ -124,7 +124,7 @@ function sanitizeBootstrap(d){
   d.rashan_summary={monthly:d.rashan_monthly,...(rashanPrivileged||d.permissions?.audit?{pending_current_month:Number(d.rashan_summary?.pending_current_month||0),missing_status_current_month:Number(d.rashan_summary?.missing_status_current_month||0),new_families_unverified_current_month:Number(d.rashan_summary?.new_families_unverified_current_month||0),finance_pending_current_month:Number(d.rashan_summary?.finance_pending_current_month||0)}:{})};
   if(d.settings&&!d.permissions?.admin){d.settings=Object.fromEntries(Object.entries(d.settings).filter(([k])=>k!=='opening_balance'&&(d.permissions?.finance||k.startsWith(`rg${d.member?.rg}_target_`))));}
   if(Array.isArray(d.members)&&!(d.permissions?.admin||d.permissions?.hr))d.members=d.members.map(m=>m.member_id===d.member?.member_id?m:{...m,phone:undefined});
-  if(!d.permissions?.finance){d.expenses=[];if(Array.isArray(d.donations)){const ownIds=new Set((d.members||[]).filter(m=>Number(m.rg)===Number(d.member?.rg)).map(m=>m.member_id));d.donations=d.donations.filter(x=>x.member_id===d.member?.member_id||Number(x.rg)===Number(d.member?.rg)&&(x.category==='RG total only'||(d.member?.rg_lead&&ownIds.has(x.member_id))));}}
+  if(!d.permissions?.finance){d.expenses=[];if(Array.isArray(d.donations)){const ownIds=new Set((d.members||[]).filter(m=>Number(m.rg)===Number(d.member?.rg)).map(m=>m.member_id));d.donations=d.donations.filter(x=>(x.member_id&&ownIds.has(x.member_id)&&String(x.category||'Current Member')==='Current Member')||(Number(x.rg)===Number(d.member?.rg)&&x.category==='RG total only'));}}
   if(d.photo&&!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(d.photo))d.photo=null;
   if(!rashanPrivileged&&Array.isArray(d.rashan)){
     const me=String(d.member?.name||'').toLowerCase(),myId=String(d.member?.member_id||'').toLowerCase();
@@ -398,7 +398,7 @@ function rgData(){
   });
 }
 function canViewRgMembers(rg){
-  return D.permissions.finance||(Number(D.member.rg)===Number(rg)&&!!D.member.rg_lead);
+  return D.permissions.finance||Number(D.member.rg)===Number(rg);
 }
 function statusPill(status){
   const s=String(status||'Pending'),low=s.toLowerCase();
@@ -523,8 +523,6 @@ function renderFinance(v,t){
   if(!financeExpenseMonth||!expenseMonths.some(x=>x.month===financeExpenseMonth))financeExpenseMonth=expenseMonths.find(x=>x.entries>0)?.month||currentMonth();
   const selectedExpense=expenseMonths.find(x=>x.month===financeExpenseMonth)||expenseMonths[0];
   const months=[...new Set(D.donations.map(d=>d.month).filter(Boolean))].sort().reverse();
-  const categories=['Current Member','Former Member','External Donor'].map(c=>({c,total:D.donations.filter(d=>d.category===c).reduce((a,d)=>a+Number(d.amount||0),0)}));
-  const maxCat=Math.max(1,...categories.map(x=>x.total));
   v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">Collection this month</p><div class="big">${money(currentMonthCollection().total)}</div><p class="sub">${formatDate(currentMonth(),{monthName:true})} ${D.permissions.admin?' · Backup not included':''}</p></div>${D.permissions.finance?`<div class="card"><p class="kpi-label">Expenses this month</p><div class="big">${money(currentMonthExpense().total)}</div><p class="sub">${formatDate(currentMonth(),{monthName:true})}</p></div>`:''}${D.permissions.admin?`<div class="card"><p class="kpi-label">Chapter Backup</p><div class="big">${money(t.backup)}</div><p class="sub">Admins only · Opening balance plus donations minus expenses</p></div>`:''}</div>
   <div class="section-head"><div><h2>Monthly collection</h2><p>Every member can view total collection by month.${D.permissions.admin?' Chapter Backup is separate and is not added to any monthly amount.':''}</p></div><select id="collectionMonth" aria-label="Select collection month">${collections.map(x=>`<option value="${esc(x.month)}" ${financeCollectionMonth===x.month?'selected':''}>${formatDate(x.month,{monthName:true})}</option>`).join('')}</select></div>
   <section class="card"><div class="detail-list"><div class="detail-row"><span>${formatDate(selectedCollection.month,{monthName:true})} total collection</span><strong>${money(selectedCollection.total)}</strong></div>${D.permissions.admin?'<div class="detail-row"><span>Chapter Backup included</span><strong>No, backup is separate</strong></div>':''}</div></section>
@@ -544,8 +542,6 @@ function renderFinance(v,t){
   </div></section>`:''}
   ${D.permissions.finance?`<div class="section-head"><div><h2>Expense records</h2><p>Aggregate month records are shown as recorded. No per-family split is invented.</p></div></div>
   <section class="card">${D.expenses.length?`<div class="table-wrap"><table><thead><tr><th>Month</th><th>Expense</th><th>Category</th><th>Amount</th></tr></thead><tbody>${D.expenses.map(e=>`<tr><td>${formatDate(e.month)}</td><td><strong>${esc(cleanText(e.title||'Expense'))}</strong></td><td>${esc(cleanText(e.category||''))}</td><td><strong>${money(e.amount)}</strong></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><strong>No expense records</strong>Recorded expenses will appear here.</div>'}</section>`:''}
-  <div class="section-head"><div><h2>Donation categories</h2><p>Current members, former members and external donors stay separate.</p></div></div>
-  <section class="card">${categories.map(x=>`<div class="bar-row"><strong>${esc(x.c.split(' ')[0])}</strong><div class="bar-track"><i style="width:${Math.round(x.total/maxCat*100)}%"></i></div><span class="bar-value">${money(x.total)}</span></div>`).join('')}</section>
   <div class="section-head"><div><h2>Donation records</h2><p>Month and weekday records keep their original month. No exact day is invented.</p></div><button id="exportFinance" class="secondary">Export CSV</button></div>
   <div class="toolbar">${searchBox('q','Search donor, category, RG or date')}<select id="monthFilter"><option value="All">All months</option>${months.map(m=>`<option value="${esc(m)}" ${financeMonth===m?'selected':''}>${formatDate(m)}</option>`).join('')}</select></div><div id="list"></div>`;
   $('#expenseMonth').onchange=e=>{financeExpenseMonth=e.target.value;render();};const filtered=()=>{const q=$('#q').value.toLowerCase();return D.donations.filter(d=>financeMonth==='All'||d.month===financeMonth).filter(d=>JSON.stringify({...d,month:formatDate(d.month)}).toLowerCase().includes(q));};
@@ -597,7 +593,7 @@ function renderRgDetail(v,rg){
       ${fullList?`<div class="toolbar rg-detail-toolbar">${searchBox('rgSearch','Search member name or ID')}</div>`:''}
       <div id="rgMemberList"></div>
       <div class="rg-total-row"><span id="rgTotalLabel">${fullList?'Total shown':'Your donation'}</span><strong id="rgTotalValue">${money(fullList?data.collected:memberTotal)}</strong></div>
-      ${fullList?'':'<p class="sub rg-privacy-note">Other members individual donations are private. RG total is shown above.</p>'}
+      ${fullList?'':'<p class="sub rg-privacy-note">Only your RG member donations are shown.</p>'}
     </section>
   </div>`;
   const draw=()=>{

@@ -826,3 +826,20 @@ td .pill,td .status-pill{vertical-align:middle}
   .member-card .detail-list{min-height:0;margin-top:16px}
   .member-progress-table .member-name,.rg-member-table .member-name{min-height:0}
 }
+
+/* Audit cards strict row alignment */
+.audit-grid{align-items:stretch;grid-auto-rows:1fr}
+.audit-card{display:flex;flex-direction:column;height:100%;min-height:100%}
+.audit-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:12px;min-height:3.84em}
+.audit-top h3{display:block;min-height:3.84em;margin:0;line-height:1.28}
+.audit-top .pill,.audit-top .status-pill{align-self:start;justify-self:end;margin-top:1px;white-space:nowrap}
+.audit-count{display:flex;align-items:center;min-height:48px;margin-top:10px;line-height:1}
+.audit-detail{min-height:4.65em;margin:8px 0 0;line-height:1.55}
+.audit-checked{margin-top:auto;padding-top:14px;line-height:1.45}
+@media(max-width:620px){
+  .audit-grid{grid-auto-rows:auto}
+  .audit-card{height:auto;min-height:0}
+  .audit-top,.audit-top h3,.audit-detail{min-height:0}
+  .audit-count{min-height:0}
+  .audit-checked{margin-top:14px;padding-top:0}
+}
