@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="robots" content="noindex,nofollow">
+  <meta name="robots" content="index,follow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#012f4d">
-  <meta name="description" content="Private members portal for Kaar-e-Kamal Attock.">
-  <title>Kaar-e-Kamal Attock Members Portal</title>
+  <meta name="description" content="Official Kaar-e-Kamal Attock accounts and chapter leadership contact details.">
+  <title>Kaar-e-Kamal Attock | Official Accounts</title>
   <link rel="icon" href="logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,7 +26,89 @@
     <span class="loading-label">Loading your portal</span>
   </div>
 
-  <main id="login" class="login">
+
+  <main id="publicLanding" class="public-landing">
+    <header class="public-nav">
+      <a class="public-brand" href="#official" aria-label="Kaar-e-Kamal Attock home">
+        <img src="logo.png" alt="Kaar-e-Kamal logo">
+        <span><strong>Kaar-e-Kamal</strong><small>Attock Chapter</small></span>
+      </a>
+      <nav class="public-links" aria-label="Public page">
+        <a href="#official-accounts">Official accounts</a>
+        <a href="#chapter-leadership">Leadership</a>
+      </nav>
+      <button id="publicLoginBtn" class="public-login-btn" type="button">Sign in / Login</button>
+    </header>
+
+    <section class="public-hero" id="official">
+      <div class="public-hero-copy">
+        <p class="public-eyebrow">KAAR-E-KAMAL · ATTOCK CHAPTER</p>
+        <h1>Serving families with dignity, together.</h1>
+        <p class="public-lede">Official donation accounts and chapter leadership contacts, in one trusted public place.</p>
+        <div class="public-hero-actions">
+          <a class="public-primary-link" href="#official-accounts">View official accounts</a>
+          <a class="public-ghost-link" href="#chapter-leadership">Contact leadership</a>
+        </div>
+        <div class="public-trust-row" aria-label="Chapter work">
+          <span>Monthly rashan</span><span>Verified families</span><span>Community support</span>
+        </div>
+      </div>
+      <div class="public-hero-art" aria-hidden="true">
+        <div class="public-logo-card"><img src="logo.png" alt=""></div>
+        <div class="public-art-note"><strong>Attock Chapter</strong><span>Official public page</span></div>
+      </div>
+    </section>
+
+    <section class="public-section" id="official-accounts">
+      <div class="public-section-head">
+        <div><p class="public-kicker">DONATE WITH CONFIDENCE</p><h2>Official accounts</h2></div>
+        <p>Please verify the account title before sending your donation.</p>
+      </div>
+      <div class="public-account-grid">
+        <article class="public-account-card">
+          <div class="public-account-top"><img src="easypaisa-logo.png" alt="Easypaisa logo"><span class="public-verified">Official</span></div>
+          <p class="public-account-type">Easypaisa</p>
+          <h3>EBAD BAIG</h3>
+          <p class="public-account-number">0326-5491606</p>
+          <button class="public-copy-btn" type="button" data-copy="03265491606" data-copy-label="Easypaisa number">Copy number</button>
+        </article>
+        <article class="public-account-card">
+          <div class="public-account-top"><img src="sadapay-logo.png" alt="Sadapay logo"><span class="public-verified">Official</span></div>
+          <p class="public-account-type">Sadapay</p>
+          <h3>TAYYIBA REHMAN</h3>
+          <p class="public-account-number">0302-5457308</p>
+          <button class="public-copy-btn" type="button" data-copy="03025457308" data-copy-label="Sadapay number">Copy number</button>
+        </article>
+      </div>
+    </section>
+
+    <section class="public-section public-leadership" id="chapter-leadership">
+      <div class="public-section-head">
+        <div><p class="public-kicker">CHAPTER LEADERSHIP</p><h2>Main leads</h2></div>
+        <p>For official chapter matters, contact the President or General Secretary.</p>
+      </div>
+      <div class="public-lead-grid">
+        <article class="public-lead-card">
+          <div class="public-lead-avatar">MI</div>
+          <div class="public-lead-copy"><p>President</p><h3>Muhammad Ibrahim Khan</h3><a href="tel:+923100908525">0310-0908525</a></div>
+          <div class="public-lead-actions"><a href="tel:+923100908525">Call</a><a href="https://wa.me/923100908525" target="_blank" rel="noopener">WhatsApp</a></div>
+        </article>
+        <article class="public-lead-card">
+          <div class="public-lead-avatar">IB</div>
+          <div class="public-lead-copy"><p>General Secretary</p><h3>Ibaad Baig</h3><a href="tel:+923265491606">0326-5491606</a></div>
+          <div class="public-lead-actions"><a href="tel:+923265491606">Call</a><a href="https://wa.me/923265491606" target="_blank" rel="noopener">WhatsApp</a></div>
+        </article>
+      </div>
+    </section>
+
+    <footer class="public-footer">
+      <img src="logo.png" alt="Kaar-e-Kamal logo">
+      <div><strong>Kaar-e-Kamal Attock</strong><span>Official accounts and leadership contacts</span></div>
+      <button id="publicFooterLoginBtn" type="button">Members login</button>
+    </footer>
+  </main>
+
+  <main id="login" class="login hidden">
     <section class="login-brand" aria-label="Kaar-e-Kamal Attock">
       <div class="login-brand-inner">
         <img class="login-logo" src="logo.png" alt="Kaar-e-Kamal logo">
@@ -48,6 +130,7 @@
           <h2>Member login</h2>
           <span class="members-pill">Members only</span>
         </div>
+        <button id="backToPublicBtn" class="back-public-btn" type="button">← Back to official page</button>
         <p class="login-sub">Use the Member ID from your membership card, for example KK-ATK-M000.</p>
         <label class="field"><span>Member ID</span><input id="memberId" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="KK-ATK-M000"></label>
         <label class="field"><span>Password</span><span class="password-wrap"><input id="password" type="password" autocomplete="current-password" placeholder="Enter your password"><button id="showPw" type="button" aria-label="Show password" title="Show password"></button></span></label>

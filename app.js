@@ -231,6 +231,32 @@ $('#showPw').onclick=()=>{
   $('#showPw').setAttribute('aria-label',p.type==='password'?'Show password':'Hide password');
   $('#showPw').title=p.type==='password'?'Show password':'Hide password';
 };
+
+function showPublicLanding(){
+  $('#loading').classList.add('hidden');$('#app').classList.add('hidden');$('#login').classList.add('hidden');$('#publicLanding').classList.remove('hidden');
+  const btn=$('#publicLoginBtn');if(btn)btn.textContent=D?'Open portal':'Sign in / Login';
+  if(location.hash==='#login')history.replaceState(null,'','#official');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function showMemberLogin(){
+  if(D){enterApp();if(D.must_change){page='My Profile';renderNav();render();}return;}
+  $('#publicLanding').classList.add('hidden');$('#app').classList.add('hidden');$('#login').classList.remove('hidden');
+  history.replaceState(null,'','#login');window.scrollTo(0,0);setTimeout(()=>$('#memberId')?.focus(),60);
+}
+async function copyPublicText(value,label){
+  try{await navigator.clipboard.writeText(value);toast(label+' copied.');}
+  catch{
+    const input=document.createElement('textarea');input.value=value;input.style.position='fixed';input.style.opacity='0';document.body.appendChild(input);input.select();
+    try{document.execCommand('copy');toast(label+' copied.');}catch{toast(value);}
+    input.remove();
+  }
+}
+$('#publicLoginBtn')?.addEventListener('click',showMemberLogin);
+$('#publicFooterLoginBtn')?.addEventListener('click',showMemberLogin);
+$('#backToPublicBtn')?.addEventListener('click',showPublicLanding);
+document.querySelectorAll('[data-copy]').forEach(btn=>btn.addEventListener('click',()=>copyPublicText(btn.dataset.copy,btn.dataset.copyLabel||'Number')));
+if(location.hash==='#login'&&!localStorage.token)showMemberLogin();
+
 $('#loginForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const btn=$('#loginBtn');
@@ -326,7 +352,7 @@ $('#enableBrowserNotifications').onclick=async()=>{
 };
 
 function enterApp(){
-  $('#loading').classList.add('hidden');$('#login').classList.add('hidden');$('#app').classList.remove('hidden');
+  $('#loading').classList.add('hidden');$('#publicLanding')?.classList.add('hidden');$('#login').classList.add('hidden');$('#app').classList.remove('hidden');
   $('#sideName').textContent=D.member.name;
   $('#sideRole').textContent=D.member.title||D.member.role;
   $('#sideId').textContent=D.member.member_id;
@@ -885,5 +911,5 @@ function renderRecords(v){
 }
 
 if(localStorage.token){
-  api('/api/bootstrap').then(d=>{D=sanitizeBootstrap(d);enterApp();if(D.must_change){page='My Profile';renderNav();render();}}).catch(()=>localStorage.removeItem('token'));
+  api('/api/bootstrap').then(d=>{D=sanitizeBootstrap(d);const btn=$('#publicLoginBtn');if(btn)btn.textContent='Open portal';const foot=$('#publicFooterLoginBtn');if(foot)foot.textContent='Open portal';if(location.hash==='#login')showMemberLogin();}).catch(()=>{localStorage.removeItem('token');D=null;showPublicLanding();});
 }
