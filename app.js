@@ -75,7 +75,7 @@ const PAGE_META={
   'Member Progress':'Admin view of every member contribution and pending work',
   Finance:'Donations, expenses and Chapter Backup from December 2026',
   'RG Donations':'RG targets, collection and remaining amount',
-  Families:'Rashan and Rozgaar families with verification status',
+  Families:'Rashan families with verification status. Rozgaar families are separate.',
   Rashan:'Monthly assignments, delivery status and checklist',
   'Rozgaar and Education':'Rozgaar families, education cases and follow up',
   'Blood Appeals':'Blood donation appeals and case details',
@@ -117,15 +117,21 @@ function sanitizeBootstrap(d){
     d.rashan=[];
   }
   if(!privileged&&Array.isArray(d.families)){
-    if(!d.family_summary)d.family_summary={total:d.families.length,assigned:0};
+    if(!d.family_summary)d.family_summary={total:0,assigned:0};
+    if(d.family_summary.rashan!==undefined)d.family_summary.total=Number(d.family_summary.rashan||0);
+    if(!(d.permissions?.documentation||String(d.member?.area||'').toLowerCase().includes('rozgaar')))delete d.family_summary.rozgaar;
     const ownRashan=new Map();
     (d._ownRashanAssignments||d.rashan||[]).forEach(r=>{if(!ownRashan.has(Number(r.family_no)))ownRashan.set(Number(r.family_no),[]);ownRashan.get(Number(r.family_no)).push({purpose:'Rashan delivery',month:r.month||'',status:r.status||'Pending',due_date:r.delivery_date||''});});
     d.families=d.families.filter(f=>(Array.isArray(f.assignments)&&f.assignments.length)||ownRashan.has(Number(f.family_no))).map(f=>({family_no:f.family_no,label:f.label||('Family No. '+f.family_no),section:f.section,case_type:f.case_type,status:f.status,assignments:(Array.isArray(f.assignments)&&f.assignments.length?f.assignments:ownRashan.get(Number(f.family_no))||[]).map(a=>({purpose:a.purpose||'Assigned work',month:a.month||'',status:a.status||'',due_date:a.due_date||''}))}));
-    d.family_summary.assigned=d.families.length;
+    d.family_summary.assigned=d.families.filter(f=>f.section==='Rashan').length;d.family_summary.assigned_rozgaar=d.families.filter(f=>f.section==='Rozgaar').length;
   }
   delete d._ownRashanAssignments;
-  if(privileged&&Array.isArray(d.families)&&!d.family_summary){
-    d.family_summary={total:d.families.length,assigned:d.families.length};
+  if(privileged&&Array.isArray(d.families)){
+    const rashanCount=d.families.filter(f=>f.section==='Rashan').length;
+    if(!d.family_summary)d.family_summary={};
+    d.family_summary.total=rashanCount;d.family_summary.rashan=rashanCount;
+    d.family_summary.rozgaar=d.families.filter(f=>f.section==='Rozgaar').length;
+    d.family_summary.assigned=rashanCount;
   }
   if(Array.isArray(d.records)){
     d.records=d.records.filter(r=>{
@@ -319,7 +325,7 @@ function auditItems(){
   return [
     {title:'Rashan not delivered after the 2nd',count:day>2?pending:0,detail:`Monthly rashan delivery for ${formatDate(month,{monthName:true})}`},
     {title:'Operations sheet not completed',count:rashanPrivileged()?D.rashan.filter(r=>r.month===month&&!r.status).length:Number(D.rashan_summary?.missing_status_current_month||0),detail:'Delivery status still missing in Operations record'},
-    {title:'New verified families data not uploaded',count:canSeeFamilyDetails()?D.families.filter(f=>String(f.addition_month||'').startsWith(month)&&!f.verified_on).length:Number(D.rashan_summary?.new_families_unverified_current_month||0),detail:'Verification data for new families this month'},
+    {title:'New verified families data not uploaded',count:canSeeFamilyDetails()?D.families.filter(f=>f.section==='Rashan'&&String(f.addition_month||'').startsWith(month)&&!f.verified_on).length:Number(D.rashan_summary?.new_families_unverified_current_month||0),detail:'Verification data for new families this month'},
     {title:'Finance clearance pending at the 5th',count:day>=5?(D.permissions.finance?D.expenses.filter(e=>e.month===month&&String(e.category||'').toLowerCase().includes('pending')).length:Number(D.rashan_summary?.finance_pending_current_month||0)):0,detail:'Finance clearance due by the 5th of the month'}
   ];
 }
@@ -354,7 +360,12 @@ $('#moreSheet').addEventListener('click',e=>{if(e.target.id==='moreSheet')$('#mo
 function totals(){
   const don=D.donations.reduce((a,x)=>a+Number(x.amount||0),0);
   const exp=D.expenses.reduce((a,x)=>a+Number(x.amount||0),0);
-  return{don,exp,backup:Number(D.settings.opening_balance||0)+don-exp};
+  const opening=Number(D.settings.opening_balance||0);
+  const decDon=D.donations.filter(x=>String(x.month||'')<'2027-01').reduce((a,x)=>a+Number(x.amount||0),0);
+  const decExp=D.expenses.filter(x=>String(x.month||'')<'2027-01').reduce((a,x)=>a+Number(x.amount||0),0);
+  const janDon=D.donations.filter(x=>String(x.month||'')>='2027-01').reduce((a,x)=>a+Number(x.amount||0),0);
+  const janExp=D.expenses.filter(x=>String(x.month||'')>='2027-01').reduce((a,x)=>a+Number(x.amount||0),0);
+  return{don,exp,opening,decDon,decExp,janDon,janExp,backupStartJan:opening+decDon-decExp,backup:opening+don-exp};
 }
 function rgTargetMonth(){return currentMonth();}
 function rgData(){
@@ -422,7 +433,7 @@ function renderDashboard(v,t){
   const rashanPercent=rashanPrivileged()?(monthRashan.length?Math.round(delivered/monthRashan.length*100):0):(totalFamilies()?Math.min(100,Math.round(delivered/totalFamilies()*100)):0);
   const rashanFamilies=D.families.filter(f=>f.section==='Rashan').length;
   const rozgaarFamilies=D.families.filter(f=>f.section==='Rozgaar').length;
-  const pendingFamilies=D.families.filter(f=>String(f.status||'').toLowerCase().includes('pending')||String(f.status||'').toLowerCase().includes('reverification'));
+  const pendingFamilies=D.families.filter(f=>f.section==='Rashan'&&(String(f.status||'').toLowerCase().includes('pending')||String(f.status||'').toLowerCase().includes('reverification')));
   const notices=recordsOf('notice').filter(r=>String(r.status||'Published').toLowerCase()!=='draft').slice(0,4);
   const maxRg=Math.max(1,...rgData().map(x=>x.collected));
   const firstName=String(D.member.name||'Member').split(' ')[0];
@@ -440,7 +451,7 @@ function renderDashboard(v,t){
       <div class="hero-top"><div><p class="eyebrow">CHAPTER OVERVIEW</p><h2>Kaar-e-Kamal Attock</h2><p>Finance, verified families and monthly rashan delivery in one private record.</p></div><span class="pill yellow">RG ${esc(D.member.rg)}${D.member.rg_lead?' Lead':''}</span></div>
       <div class="hero-stats">
         <div class="hero-stat"><div class="icon-tile"><svg viewBox="0 0 24 24">${ICONS.Wallet}</svg></div><span>${D.permissions.finance?'Donations':'Your RG collected'}</span><strong>${money(D.permissions.finance?t.don:own?.collected)}</strong></div>
-        <div class="hero-stat"><div class="icon-tile"><svg viewBox="0 0 24 24">${ICONS.Families}</svg></div><span>Families</span><strong>${totalFamilies()}</strong></div>
+        <div class="hero-stat"><div class="icon-tile"><svg viewBox="0 0 24 24">${ICONS.Families}</svg></div><span>Rashan families</span><strong>${totalFamilies()}</strong></div>
         <div class="hero-stat"><div class="icon-tile"><svg viewBox="0 0 24 24">${ICONS.Rashan}</svg></div><span>${rashanPrivileged()?'Rashan delivered':'Families delivered rashan'}</span><strong>${rashanPrivileged()?delivered+'/'+monthRashan.length:delivered}</strong></div>
         <div class="hero-stat"><div class="icon-tile"><svg viewBox="0 0 24 24">${ICONS.Members}</svg></div><span>Members</span><strong>${D.members.length}</strong></div>
       </div>
@@ -448,10 +459,10 @@ function renderDashboard(v,t){
     </div></section>
     <div class="grid-2">
       <section class="card"><h3>RG collection</h3><p class="sub">${formatDate(currentMonth(),{monthName:true})}</p>${rgData().filter(x=>D.permissions.finance||x.rg===Number(D.member.rg)).map(x=>`<div class="bar-row"><strong>RG ${x.rg}</strong><div class="bar-track"><i style="width:${Math.round(x.collected/maxRg*100)}%"></i></div><span class="bar-value">${money(x.collected)}</span></div>`).join('')}</section>
-      ${canSeeFamilyDetails()?`<section class="card"><h3>Families</h3><p class="sub">Rashan and Rozgaar sections</p><div class="donut-wrap"><div class="donut" style="background:conic-gradient(var(--accent) 0 ${D.families.length?rashanFamilies/D.families.length*100:0}%,var(--yellow) ${D.families.length?rashanFamilies/D.families.length*100:0}% 100%)"><strong>${totalFamilies()}</strong></div><div class="legend"><span><i></i>Rashan families · ${rashanFamilies}</span><span><i class="yellow"></i>Rozgaar families · ${rozgaarFamilies}</span><span>Pending verification · ${pendingFamilies.length}</span></div></div></section>`:`<section class="card"><h3>Families</h3><p class="sub">Total families</p><div class="big">${totalFamilies()}</div>${D.families.length?`<p class="sub">${D.families.length} assigned to you</p>`:''}</section>`}
+      ${canSeeFamilyDetails()?`<section class="card"><h3>Rashan families</h3><p class="sub">Rozgaar families are separate and not counted here</p><div class="donut-wrap"><div class="donut" style="background:conic-gradient(var(--accent) 0 100%)"><strong>${totalFamilies()}</strong></div><div class="legend"><span><i></i>Rashan families · ${rashanFamilies}</span><span><i class="yellow"></i>Rozgaar families (separate) · ${rozgaarFamilies}</span><span>Pending verification · ${pendingFamilies.length}</span></div></div></section>`:`<section class="card"><h3>Rashan families</h3><p class="sub">Total Rashan families</p><div class="big">${totalFamilies()}</div>${D.families.length?`<p class="sub">${D.families.length} assigned to you${D.family_summary?.assigned_rozgaar?` (${D.family_summary.assigned_rozgaar} Rozgaar, separate)`:''}</p>`:''}</section>`}
       <section class="card"><h3>Your RG target</h3><p class="sub">RG ${esc(D.member.rg)} · ${formatDate(own?.month,{monthName:true})} · Lead ${esc(own?.lead?.name||'Not assigned')}</p><div class="big">${money(own?.collected)}</div><p class="sub">${own?.target?`Target ${money(own.target)}`:'Target not set yet'} · Remaining ${money(Math.max(0,(own?.target||0)-(own?.collected||0)))}</p><div class="progress"><i style="width:${own?.percent||0}%"></i></div></section>
       <section class="card"><h3>Pending work</h3><div class="list-rows">${reminderItems().slice(0,5).map(x=>`<div class="list-row"><div><strong>${esc(x.title)}</strong><span>${esc(x.detail)}</span></div><button class="secondary" data-go="${esc(x.page)}">Open</button></div>`).join('')||'<div class="empty"><strong>All clear</strong>No pending work right now.</div>'}</div></section>
-      ${canSeeFamilyDetails()?`<section class="card"><h3>Verification</h3><div class="list-rows"><div class="list-row"><div><strong>Verified families</strong><span>Rashan and Rozgaar</span></div><b>${D.families.filter(f=>String(f.status||'').toLowerCase().includes('verified')).length}</b></div><div class="list-row"><div><strong>Pending</strong><span>Verification or reverification</span></div><b>${pendingFamilies.length}</b></div></div></section>`:`<section class="card"><h3>My assigned families</h3><div class="big">${D.families.length}</div><p class="sub">${D.families.length?'Open Families to see your assigned work.':'No family is assigned to you right now.'}</p></section>`}
+      ${canSeeFamilyDetails()?`<section class="card"><h3>Verification</h3><div class="list-rows"><div class="list-row"><div><strong>Verified Rashan families</strong><span>Rozgaar families are separate</span></div><b>${D.families.filter(f=>f.section==='Rashan'&&String(f.status||'').toLowerCase().includes('verified')).length}</b></div><div class="list-row"><div><strong>Pending</strong><span>Verification or reverification</span></div><b>${pendingFamilies.length}</b></div></div></section>`:`<section class="card"><h3>My assigned families</h3><div class="big">${D.families.length}</div><p class="sub">${D.families.length?'Open Families to see your assigned work.':'No family is assigned to you right now.'}</p></section>`}
       <section class="card"><h3>Announcements and events</h3><div class="list-rows">${notices.map(r=>`<div class="list-row"><div><strong>${esc(cleanText(r.title))}</strong><span>${esc(cleanText(r.body))}</span></div><b>${formatDate(r.month)}</b></div>`).join('')||'<div class="empty"><strong>No announcements</strong>New notices will appear here.</div>'}</div></section>
     </div>`;
   bindGo(v);
@@ -488,7 +499,19 @@ function renderFinance(v,t){
   const months=[...new Set(D.donations.map(d=>d.month).filter(Boolean))].sort().reverse();
   const categories=['Current Member','Former Member','External Donor'].map(c=>({c,total:D.donations.filter(d=>d.category===c).reduce((a,d)=>a+Number(d.amount||0),0)}));
   const maxCat=Math.max(1,...categories.map(x=>x.total));
-  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">Donations</p><div class="big">${money(t.don)}</div><p class="sub">December 2026 onward</p></div><div class="card"><p class="kpi-label">Expenses</p><div class="big">${money(t.exp)}</div><p class="sub">Recorded expenses</p></div>${D.permissions.finance?`<div class="card"><p class="kpi-label">Chapter Backup</p><div class="big">${money(t.backup)}</div><p class="sub">Opening balance plus donations minus expenses</p></div>`:''}</div>
+  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">Donations</p><div class="big">${money(t.don)}</div><p class="sub">December 2026 onward</p></div>${D.permissions.finance?`<div class="card"><p class="kpi-label">Expenses</p><div class="big">${money(t.exp)}</div><p class="sub">Recorded expenses</p></div><div class="card"><p class="kpi-label">Chapter Backup</p><div class="big">${money(t.backup)}</div><p class="sub">Opening balance plus donations minus expenses</p></div>`:''}</div>
+  ${D.permissions.finance?`<div class="section-head"><div><h2>Chapter Backup breakdown</h2><p>Opening balance, donations and expenses reconcile to the current backup.</p></div></div>
+  <section class="card"><div class="detail-list">
+    <div class="detail-row"><span>Opening balance</span><strong>${money(t.opening)}</strong></div>
+    <div class="detail-row"><span>December 2026 donations</span><strong>${money(t.decDon)}</strong></div>
+    <div class="detail-row"><span>December 2026 expenses</span><strong>-${money(t.decExp)}</strong></div>
+    <div class="detail-row"><span>Backup at start of January 2027</span><strong>${money(t.backupStartJan)}</strong></div>
+    <div class="detail-row"><span>January 2027 donations so far</span><strong>${money(t.janDon)}</strong></div>
+    <div class="detail-row"><span>January 2027 expenses so far</span><strong>-${money(t.janExp)}</strong></div>
+    <div class="detail-row"><span>Current Chapter Backup</span><strong>${money(t.backup)}</strong></div>
+  </div></section>
+  <div class="section-head"><div><h2>Expense records</h2><p>Aggregate month records are shown as recorded. No per-family split is invented.</p></div></div>
+  <section class="card">${D.expenses.length?`<div class="table-wrap"><table><thead><tr><th>Month</th><th>Expense</th><th>Category</th><th>Amount</th></tr></thead><tbody>${D.expenses.map(e=>`<tr><td>${formatDate(e.month)}</td><td><strong>${esc(cleanText(e.title||'Expense'))}</strong></td><td>${esc(cleanText(e.category||''))}</td><td><strong>${money(e.amount)}</strong></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><strong>No expense records</strong>Recorded expenses will appear here.</div>'}</section>`:''}
   <div class="section-head"><div><h2>Donation categories</h2><p>Current members, former members and external donors stay separate.</p></div></div>
   <section class="card">${categories.map(x=>`<div class="bar-row"><strong>${esc(x.c.split(' ')[0])}</strong><div class="bar-track"><i style="width:${Math.round(x.total/maxCat*100)}%"></i></div><span class="bar-value">${money(x.total)}</span></div>`).join('')}</section>
   <div class="section-head"><div><h2>Donation records</h2><p>Month and weekday records keep their original month. No exact day is invented.</p></div><button id="exportFinance" class="secondary">Export CSV</button></div>
@@ -568,8 +591,8 @@ function familyMatchesFilter(f){
 }
 function renderFamilies(v){
   if(!canSeeFamilyDetails()){
-    if(!D.families.length){v.innerHTML=`<section class="card"><p class="kpi-label">Total families</p><div class="big">${totalFamilies()}</div><p class="sub">No family is assigned to you for rashan, verification or reverification.</p></section>`;return;}
-    v.innerHTML=`<div class="section-head"><div><h2>My assigned families</h2><p>Only families assigned to you are shown.</p></div><span class="pill navy">Total families ${totalFamilies()}</span></div><div class="grid">${D.families.map(f=>`<article class="card family-card"><div class="family-top"><span class="pill ${f.section==='Rozgaar'?'yellow':''}">${esc(f.section)}</span>${statusPill(f.status)}</div><h3>${esc(f.label)}</h3><p class="family-meta">${esc(f.section)} family${f.case_type?' · '+esc(cleanText(f.case_type)):''}</p><div class="family-details">${(f.assignments||[]).map(a=>`<span class="family-detail-row"><span class="family-detail-label">${esc(a.purpose)}</span><b class="family-detail-value">${esc(a.status||'Assigned')}${a.month?' · '+formatDate(a.month):''}${a.due_date?' · Due '+formatDate(a.due_date):''}</b></span>`).join('')}</div></article>`).join('')}</div>`;return;
+    if(!D.families.length){v.innerHTML=`<section class="card"><p class="kpi-label">Total Rashan families</p><div class="big">${totalFamilies()}</div><p class="sub">Rozgaar families are separate and not counted here. No family is assigned to you for rashan, verification or reverification.</p></section>`;return;}
+    v.innerHTML=`<div class="section-head"><div><h2>My assigned families</h2><p>Only families assigned to you are shown.</p></div><span class="pill navy">Total Rashan families ${totalFamilies()}</span></div><div class="grid">${D.families.map(f=>`<article class="card family-card"><div class="family-top"><span class="pill ${f.section==='Rozgaar'?'yellow':''}">${esc(f.section)}</span>${statusPill(f.status)}</div><h3>${esc(f.label)}</h3><p class="family-meta">${esc(f.section)} family${f.case_type?' · '+esc(cleanText(f.case_type)):''}</p><div class="family-details">${(f.assignments||[]).map(a=>`<span class="family-detail-row"><span class="family-detail-label">${esc(a.purpose)}</span><b class="family-detail-value">${esc(a.status||'Assigned')}${a.month?' · '+formatDate(a.month):''}${a.due_date?' · Due '+formatDate(a.due_date):''}</b></span>`).join('')}</div></article>`).join('')}</div>`;return;
   }
   const sectionCounts={Rashan:D.families.filter(f=>f.section==='Rashan').length,Rozgaar:D.families.filter(f=>f.section==='Rozgaar').length};
   const filterCounts={All:D.families.filter(f=>f.section===familySection).length,Verified:D.families.filter(f=>f.section===familySection&&familyMatchesFilter({...f,status:f.status})&&String(f.status||'').toLowerCase().includes('verified')&&!String(f.status||'').toLowerCase().includes('pending')).length,Pending:D.families.filter(f=>f.section===familySection&&String(f.status||'').toLowerCase().includes('pending')).length,Reverification:D.families.filter(f=>f.section===familySection&&String(f.status||'').toLowerCase().includes('reverification')).length};
@@ -638,18 +661,18 @@ function renderImport(v){
   v.innerHTML=`<div class="grid">
     <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Finance sheet</h3><p class="sub">Donations update from December 2026 onward. Summary rows are excluded and duplicate records are checked.</p><div class="detail-list"><div class="detail-row"><span>Donation records</span><strong>${D.donations.length}</strong></div><div class="detail-row"><span>Total</span><strong>${money(totals().don)}</strong></div></div></article>
     <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Operations sheet</h3><p class="sub">Rashan delivery updates from December 2026 onward.</p><div class="detail-list"><div class="detail-row"><span>Rashan records</span><strong>${D.rashan.length}</strong></div></div></article>
-    <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Verification sheet</h3><p class="sub">Families update with Rashan and Rozgaar kept separate.</p><div class="detail-list"><div class="detail-row"><span>Families</span><strong>${totalFamilies()}</strong></div></div></article>
+    <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Verification sheet</h3><p class="sub">Families update with Rashan and Rozgaar kept separate.</p><div class="detail-list"><div class="detail-row"><span>Rashan families</span><strong>${totalFamilies()}</strong></div>${D.family_summary?.rozgaar!==undefined?`<div class="detail-row"><span>Rozgaar families (separate)</span><strong>${D.family_summary.rozgaar}</strong></div>`:''}</div></article>
   </div><section class="card" style="margin-top:16px"><h3>Sync schedule</h3><p class="sub">The three approved sheets are checked daily at 11:00 PM PKT. Unmatched names are reported for Admin review and are not guessed.</p><button id="refreshData" class="action">Refresh portal data</button></section>`;
   $('#refreshData').onclick=async()=>{D=sanitizeBootstrap(await api('/api/bootstrap'));rememberNotifications();updateNotificationBadges();renderNav();render();toast('Portal data refreshed.');};
 }
 function renderReadiness(v){
   const checks=[
     ['Active members',D.members.length===53,`${D.members.length} members`],
-    ['Families',D.families.length===53,`${D.families.filter(f=>f.section==='Rashan').length} Rashan and ${D.families.filter(f=>f.section==='Rozgaar').length} Rozgaar`],
+    ['Rashan families',totalFamilies()===50,`${totalFamilies()} Rashan families. Rozgaar families are separate (${D.families.filter(f=>f.section==='Rozgaar').length}) and not counted in the total.`],
     ['Finance scope',true,'December 2026 onward only'],
     ['Rashan scope',true,'December 2026 onward only'],
     ['Audit',true,'Major checks only'],
-    ['Expenses and Chapter Backup',D.expenses.length>0,D.expenses.length?`${D.expenses.length} expense records`:'Expenses sheet still needed for final backup']
+    ['Expenses and Chapter Backup',D.expenses.length>0&&Number(D.settings.opening_balance||0)>0,D.expenses.length?`${D.expenses.length} expense records. Backup at start of January 2027 ${money(totals().backupStartJan)}.`:'Expenses sheet still needed for final backup']
   ];
   v.innerHTML=`<div class="grid readiness-grid">${checks.map(x=>`<article class="card readiness-card"><div class="family-top readiness-top"><h3>${esc(x[0])}</h3>${statusPill(x[1]?'Ready':'Pending')}</div><p class="sub readiness-detail">${esc(x[2])}</p><p class="sub readiness-checked">Checked ${formatDate(new Date())}</p></article>`).join('')}</div>`;
 }
