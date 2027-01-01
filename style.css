@@ -843,3 +843,5 @@ td .pill,td .status-pill{vertical-align:middle}
   .audit-count{min-height:0}
   .audit-checked{margin-top:14px;padding-top:0}
 }
+
+.family-tabs{flex-wrap:wrap}.family-tabs button{min-height:44px}.assigned-family-card{display:flex;flex-direction:column}.assigned-family-card .family-details{margin-top:auto}.family-serial-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:10px}.family-serial{display:flex;align-items:center;justify-content:center;min-height:48px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2);color:var(--text);font-weight:700}.family-serial.assigned{background:var(--yellow);border-color:var(--yellow);color:#012f4d}.family-serial-note{margin:14px 0 0}

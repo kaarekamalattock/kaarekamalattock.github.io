@@ -75,7 +75,7 @@ const PAGE_META={
   'Member Progress':'Admin view of every member contribution and pending work',
   Finance:'Donations and expenses from December 2026',
   'RG Donations':'RG targets, collection and remaining amount',
-  Families:'Rashan families with verification status. Rozgaar families are separate.',
+  Families:'Your assigned rashan this month and Rashan family serial numbers. Rozgaar is separate.',
   Rashan:'Monthly assignments, delivery status and checklist',
   'Rozgaar and Education':'Rozgaar families, education cases and follow up',
   'Blood Appeals':'Blood donation appeals and case details',
@@ -89,10 +89,12 @@ const PAGE_META={
   'My Profile':'Your profile, digital card and password'
 };
 const PAGE_ORDER=Object.keys(PAGE_META);
-let D=null,page='Dashboard',familySection='Rashan',familyFilter='All',memberRg='All',financeMonth='All',financeCollectionMonth=null,financeExpenseMonth=null,rashanFilter='All',rashanMonth='All',selectedRg=null;
+let D=null,page='Dashboard',familySection='Rashan',familyFilter='All',familyTab='mine',memberRg='All',financeMonth='All',financeCollectionMonth=null,financeExpenseMonth=null,rashanFilter='All',rashanMonth='All',selectedRg=null;
 let knownNotificationIds=new Set(),notificationPollTimer=null,notificationPollBusy=false;
 
-function canSeeFamilyDetails(){return !!(D?.permissions?.admin||D?.permissions?.documentation||D?.permissions?.operations);}
+function canSeeFamilyDetails(){return !!D?.permissions?.admin;}
+function assignedFamilies(){return Array.isArray(D?.assigned_families)?D.assigned_families:[];}
+function familySerials(){return Array.isArray(D?.family_serials)?D.family_serials:[];}
 function totalFamilies(){return Number(D?.family_summary?.total??D?.families?.length??0);}
 function rashanPrivileged(){return !!(D?.permissions?.admin||D?.permissions?.operations);}
 function rashanMonthly(){const rows=Array.isArray(D?.rashan_monthly)?D.rashan_monthly:[];const map=new Map(rows.map(x=>[x.month,Number(x.delivered_families||0)]));if(!map.has(currentMonth()))map.set(currentMonth(),0);return [...map.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([month,delivered_families])=>({month,delivered_families}));}
@@ -115,7 +117,7 @@ function monthlyExpenses(){
 function currentMonthExpense(){return monthlyExpenses().find(x=>x.month===currentMonth())||{month:currentMonth(),total:0,entries:0};}
 function sanitizeBootstrap(d){
   if(!d||typeof d!=='object')return d;
-  const privileged=!!(d.permissions?.admin||d.permissions?.documentation||d.permissions?.operations);
+  const privileged=!!d.permissions?.admin;
   const rashanPrivileged=!!(d.permissions?.admin||d.permissions?.operations);
   const monthlySource=Array.isArray(d.rashan_monthly)?d.rashan_monthly:(Array.isArray(d.rashan_summary?.monthly)?d.rashan_summary.monthly:[]);
   d.rashan_monthly=monthlySource.filter(x=>/^\d{4}-\d{2}$/.test(String(x?.month||''))).map(x=>({month:x.month,delivered_families:Math.max(0,Number(x.delivered_families||0))})).sort((a,b)=>b.month.localeCompare(a.month));
@@ -134,23 +136,34 @@ function sanitizeBootstrap(d){
     }).map(r=>({month:r.month,family_no:r.family_no,label:r.label||('Family No. '+r.family_no),status:r.status,delivery_date:r.delivery_date}));
     d.rashan=[];
   }
-  if(!privileged&&Array.isArray(d.families)){
-    if(!d.family_summary)d.family_summary={total:0,assigned:0};
-    if(d.family_summary.rashan!==undefined)d.family_summary.total=Number(d.family_summary.rashan||0);
-    if(!(d.permissions?.documentation||String(d.member?.area||'').toLowerCase().includes('rozgaar')))delete d.family_summary.rozgaar;
-    const ownRashan=new Map();
-    (d._ownRashanAssignments||d.rashan||[]).forEach(r=>{if(!ownRashan.has(Number(r.family_no)))ownRashan.set(Number(r.family_no),[]);ownRashan.get(Number(r.family_no)).push({purpose:'Rashan delivery',month:r.month||'',status:r.status||'Pending',due_date:r.delivery_date||''});});
-    d.families=d.families.filter(f=>(Array.isArray(f.assignments)&&f.assignments.length)||ownRashan.has(Number(f.family_no))).map(f=>({family_no:f.family_no,label:f.label||('Family No. '+f.family_no),section:f.section,case_type:f.case_type,status:f.status,assignments:(Array.isArray(f.assignments)&&f.assignments.length?f.assignments:ownRashan.get(Number(f.family_no))||[]).map(a=>({purpose:a.purpose||'Assigned work',month:a.month||'',status:a.status||'',due_date:a.due_date||''}))}));
-    d.family_summary.assigned=d.families.filter(f=>f.section==='Rashan').length;d.family_summary.assigned_rozgaar=d.families.filter(f=>f.section==='Rozgaar').length;
+  {
+    const month=currentMonth();
+    const normStatus=x=>{const v=String(x||'').trim().toLowerCase();return v==='delivered'||v==='dilevered'?'Delivered':(v.includes('pending')||v.includes('assigned')?'Pending':'Not delivered');};
+    const safeAssigned=(f,a)=>({family_no:Number(f.family_no),label:'Family No. '+Number(f.family_no),section:f.section==='Rozgaar'?'Rozgaar':'Rashan',assignments:[{purpose:a?.purpose||(f.section==='Rozgaar'?'Rozgaar':'Rashan delivery'),month:a?.month||month,status:f.section==='Rozgaar'?'Assigned':normStatus(a?.status)}]});
+    let assigned=[];
+    if(Array.isArray(d.assigned_families))assigned=d.assigned_families.filter(f=>Number.isFinite(Number(f.family_no))).map(f=>safeAssigned(f,(f.assignments||[])[0]));
+    else{
+      const me=String(d.member?.name||'').toLowerCase(),myId=String(d.member?.member_id||'').toLowerCase();
+      const rashanRows=(d._ownRashanAssignments||d.rashan||[]).filter(r=>r.month===month&&((d._ownRashanAssignments)||String(r.assigned_to||'').toLowerCase()===me||String(r.delivered_by||'').toLowerCase()===me||String(r.assigned_to||'').toLowerCase()===myId||String(r.delivered_by||'').toLowerCase()===myId));
+      assigned=rashanRows.map(r=>safeAssigned({family_no:r.family_no,section:'Rashan'},{month,status:r.status}));
+      if(!assigned.length&&Array.isArray(d.families))assigned=d.families.flatMap(f=>(f.assignments||[]).filter(a=>a.purpose==='Rashan delivery'&&a.month===month).map(a=>safeAssigned(f,a)));
+      const roz=(Array.isArray(d.families)?d.families:[]).filter(f=>f.section==='Rozgaar'&&(f.assignments||[]).some(a=>a.purpose==='Rozgaar')).map(f=>safeAssigned(f,{month}));
+      assigned=[...assigned,...roz];
+    }
+    const seen=new Set();d.assigned_families=assigned.filter(f=>!seen.has(f.family_no)&&seen.add(f.family_no)).sort((a,b)=>a.family_no-b.family_no);
+    if(!d.family_summary)d.family_summary={};
+    const serialSource=Array.isArray(d.family_serials)&&d.family_serials.length?d.family_serials:(Array.isArray(d.families)?d.families.filter(f=>f.section==='Rashan').map(f=>f.family_no):[]);
+    d.family_serials=[...new Set(serialSource.map(Number).filter(Number.isFinite))].sort((a,b)=>a-b);
+    if(!d.family_serials.length&&Number(d.family_summary.total||d.family_summary.rashan)>0)d.family_serials=Array.from({length:Number(d.family_summary.total||d.family_summary.rashan)},(_,i)=>i+1);
+    const rashanCount=d.family_serials.length||Number(d.family_summary.rashan||d.family_summary.total||0);
+    d.family_summary.total=rashanCount;d.family_summary.rashan=rashanCount;d.family_summary.month=month;
+    d.family_summary.assigned=d.assigned_families.filter(f=>f.section==='Rashan').length;
+    d.family_summary.assigned_rozgaar=d.assigned_families.filter(f=>f.section==='Rozgaar').length;
+    if(!privileged){delete d.family_summary.rozgaar;d.families=d.assigned_families;}
+    if(!(privileged||d.permissions?.documentation))delete d.family_summary.verification;
+    if(d.family_summary.verification)d.family_summary.verification={verified:Number(d.family_summary.verification.verified||0),pending:Number(d.family_summary.verification.pending||0),reverification:Number(d.family_summary.verification.reverification||0)};
   }
   delete d._ownRashanAssignments;
-  if(privileged&&Array.isArray(d.families)){
-    const rashanCount=d.families.filter(f=>f.section==='Rashan').length;
-    if(!d.family_summary)d.family_summary={};
-    d.family_summary.total=rashanCount;d.family_summary.rashan=rashanCount;
-    d.family_summary.rozgaar=d.families.filter(f=>f.section==='Rozgaar').length;
-    d.family_summary.assigned=rashanCount;
-  }
   if(Array.isArray(d.records)){
     d.records=d.records.filter(r=>{
       if(r.kind==='notice')return d.permissions?.admin||String(r.status||'Published').toLowerCase()!=='draft';
@@ -345,14 +358,14 @@ function auditItems(){
   return [
     {title:'Rashan not delivered after the 2nd',count:day>2?pending:0,detail:`Monthly rashan delivery for ${formatDate(month,{monthName:true})}`},
     {title:'Operations sheet not completed',count:rashanPrivileged()?D.rashan.filter(r=>r.month===month&&!r.status).length:Number(D.rashan_summary?.missing_status_current_month||0),detail:'Delivery status still missing in Operations record'},
-    {title:'New verified families data not uploaded',count:canSeeFamilyDetails()?D.families.filter(f=>f.section==='Rashan'&&String(f.addition_month||'').startsWith(month)&&!f.verified_on).length:Number(D.rashan_summary?.new_families_unverified_current_month||0),detail:'Verification data for new families this month'},
+    {title:'New verified families data not uploaded',count:Number(D.rashan_summary?.new_families_unverified_current_month||0),detail:'Verification data for new families this month'},
     {title:'Finance clearance pending at the 5th',count:day>=5?(D.permissions.finance?D.expenses.filter(e=>e.month===month&&String(e.category||'').toLowerCase().includes('pending')).length:Number(D.rashan_summary?.finance_pending_current_month||0)):0,detail:'Finance clearance due by the 5th of the month'}
   ];
 }
 function badgeFor(p){
   if(!D)return 0;
   if(p==='Rashan')return rashanPrivileged()?D.rashan.filter(r=>![ 'delivered','dilevered'].includes(String(r.status||'').toLowerCase())).length:0;
-  if(p==='Families')return D.families.filter(f=>String(f.status||'').toLowerCase().includes('pending')||String(f.status||'').toLowerCase().includes('reverification')).length;
+  if(p==='Families')return assignedFamilies().filter(f=>f.section==='Rashan'&&(f.assignments||[]).some(a=>a.status!=='Delivered')).length;
   if(p==='Audit')return auditItems().reduce((a,x)=>a+x.count,0);
   if(p==='Blood Appeals')return D.records.filter(r=>r.kind==='blood'&&!['closed','resolved'].includes(String(r.status||'').toLowerCase())).length;
   if(p==='Reminders')return reminderItems().length;
@@ -414,8 +427,8 @@ function reminderItems(){
   const items=[];
   const pendingRashan=rashanPrivileged()?D.rashan.filter(r=>![ 'delivered','dilevered'].includes(String(r.status||'').toLowerCase())):[];
   if(pendingRashan.length)items.push({title:'Rashan delivery pending',detail:`${pendingRashan.length} record${pendingRashan.length===1?'':'s'} still not delivered`,page:'Rashan'});
-  const pendingFamilies=D.families.filter(f=>String(f.status||'').toLowerCase().includes('pending')||String(f.status||'').toLowerCase().includes('reverification'));
-  if(pendingFamilies.length)items.push({title:'Family verification pending',detail:`${pendingFamilies.length} families need verification or reverification`,page:'Families'});
+  const pendingAssigned=assignedFamilies().filter(f=>f.section==='Rashan'&&(f.assignments||[]).some(a=>a.status!=='Delivered'));
+  if(pendingAssigned.length)items.push({title:'Assigned rashan pending',detail:`${pendingAssigned.length} assigned ${pendingAssigned.length===1?'family':'families'} not delivered this month`,page:'Families'});
   auditItems().filter(x=>x.count>0).forEach(x=>items.push({title:x.title,detail:`${x.count} item${x.count===1?'':'s'} need action`,page:'Audit'}));
   const blood=D.records.filter(r=>r.kind==='blood'&&!['closed','resolved'].includes(String(r.status||'').toLowerCase()));
   if(blood.length)items.push({title:'Open blood appeals',detail:`${blood.length} appeal${blood.length===1?'':'s'} still open`,page:'Blood Appeals'});
@@ -451,9 +464,9 @@ function renderDashboard(v,t){
   const monthRashan=rashanPrivileged()?D.rashan.filter(r=>r.month===month):[];
   const delivered=rashanPrivileged()?monthRashan.filter(r=>String(r.status||'').toLowerCase()==='delivered').length:rashanDeliveredIn(month);
   const rashanPercent=rashanPrivileged()?(monthRashan.length?Math.round(delivered/monthRashan.length*100):0):(totalFamilies()?Math.min(100,Math.round(delivered/totalFamilies()*100)):0);
-  const rashanFamilies=D.families.filter(f=>f.section==='Rashan').length;
-  const rozgaarFamilies=D.families.filter(f=>f.section==='Rozgaar').length;
-  const pendingFamilies=D.families.filter(f=>f.section==='Rashan'&&(String(f.status||'').toLowerCase().includes('pending')||String(f.status||'').toLowerCase().includes('reverification')));
+  const rashanFamilies=totalFamilies();
+  const assignedCount=assignedFamilies().filter(f=>f.section==='Rashan').length;
+  const verification=D.family_summary?.verification;
   const notices=recordsOf('notice').filter(r=>String(r.status||'Published').toLowerCase()!=='draft').slice(0,4);
   const maxRg=Math.max(1,...rgData().map(x=>x.collected));
   const firstName=String(D.member.name||'Member').split(' ')[0];
@@ -479,10 +492,10 @@ function renderDashboard(v,t){
     </div></section>
     <div class="grid-2">
       <section class="card"><h3>RG collection</h3><p class="sub">${formatDate(currentMonth(),{monthName:true})}</p>${rgData().filter(x=>D.permissions.finance||x.rg===Number(D.member.rg)).map(x=>`<div class="bar-row"><strong>RG ${x.rg}</strong><div class="bar-track"><i style="width:${Math.round(x.collected/maxRg*100)}%"></i></div><span class="bar-value">${money(x.collected)}</span></div>`).join('')}</section>
-      ${canSeeFamilyDetails()?`<section class="card"><h3>Rashan families</h3><p class="sub">Rozgaar families are separate and not counted here</p><div class="donut-wrap"><div class="donut" style="background:conic-gradient(var(--accent) 0 100%)"><strong>${totalFamilies()}</strong></div><div class="legend"><span><i></i>Rashan families · ${rashanFamilies}</span><span><i class="yellow"></i>Rozgaar families (separate) · ${rozgaarFamilies}</span><span>Pending verification · ${pendingFamilies.length}</span></div></div></section>`:`<section class="card"><h3>Rashan families</h3><p class="sub">Total Rashan families</p><div class="big">${totalFamilies()}</div>${D.families.length?`<p class="sub">${D.families.length} assigned to you${D.family_summary?.assigned_rozgaar?` (${D.family_summary.assigned_rozgaar} Rozgaar, separate)`:''}</p>`:''}</section>`}
+      ${`<section class="card"><h3>Rashan families</h3><p class="sub">Total Rashan families. Rozgaar is separate.</p><div class="big">${totalFamilies()}</div><p class="sub">${assignedCount} assigned to you this month${D.family_summary?.assigned_rozgaar?` · ${D.family_summary.assigned_rozgaar} Rozgaar assigned separately`:''}</p></section>`}
       <section class="card"><h3>Your RG target</h3><p class="sub">RG ${esc(D.member.rg)} · ${formatDate(own?.month,{monthName:true})} · Lead ${esc(own?.lead?.name||'Not assigned')}</p><div class="big">${money(own?.collected)}</div><p class="sub">${own?.target?`Target ${money(own.target)}`:'Target not set yet'} · Remaining ${money(Math.max(0,(own?.target||0)-(own?.collected||0)))}</p><div class="progress"><i style="width:${own?.percent||0}%"></i></div></section>
       <section class="card"><h3>Pending work</h3><div class="list-rows">${reminderItems().slice(0,5).map(x=>`<div class="list-row"><div><strong>${esc(x.title)}</strong><span>${esc(x.detail)}</span></div><button class="secondary" data-go="${esc(x.page)}">Open</button></div>`).join('')||'<div class="empty"><strong>All clear</strong>No pending work right now.</div>'}</div></section>
-      ${canSeeFamilyDetails()?`<section class="card"><h3>Verification</h3><div class="list-rows"><div class="list-row"><div><strong>Verified Rashan families</strong><span>Rozgaar families are separate</span></div><b>${D.families.filter(f=>f.section==='Rashan'&&String(f.status||'').toLowerCase().includes('verified')).length}</b></div><div class="list-row"><div><strong>Pending</strong><span>Verification or reverification</span></div><b>${pendingFamilies.length}</b></div></div></section>`:`<section class="card"><h3>My assigned families</h3><div class="big">${D.families.length}</div><p class="sub">${D.families.length?'Open Families to see your assigned work.':'No family is assigned to you right now.'}</p></section>`}
+      ${verification?`<section class="card"><h3>Verification</h3><p class="sub">Aggregate counts only. Rozgaar is separate.</p><div class="list-rows"><div class="list-row"><div><strong>Verified Rashan families</strong></div><b>${verification.verified}</b></div><div class="list-row"><div><strong>Pending</strong></div><b>${verification.pending}</b></div><div class="list-row"><div><strong>Reverification</strong></div><b>${verification.reverification}</b></div></div></section>`:`<section class="card"><h3>My assigned rashan</h3><div class="big">${assignedCount}</div><p class="sub">${assignedCount?'Open Families to see delivery status.':'No rashan family is assigned to you this month.'}</p></section>`}
       <section class="card"><h3>Announcements and events</h3><div class="list-rows">${notices.map(r=>`<div class="list-row"><div><strong>${esc(cleanText(r.title))}</strong><span>${esc(cleanText(r.body))}</span></div><b>${formatDate(r.month)}</b></div>`).join('')||'<div class="empty"><strong>No announcements</strong>New notices will appear here.</div>'}</div></section>
     </div>`;
   bindGo(v);
@@ -617,25 +630,39 @@ function familyMatchesFilter(f){
   if(familyFilter==='Reverification')return status.includes('reverification');
   return true;
 }
+function assignedFamilyCards(rows){
+  return rows.length?`<div class="grid">${rows.map(f=>{const a=(f.assignments||[])[0]||{};return `<article class="card family-card assigned-family-card"><div class="family-top"><span class="pill ${f.section==='Rozgaar'?'yellow':''}">${esc(f.section)}</span>${statusPill(a.status||'Assigned')}</div><h3>${esc(f.label)}</h3><p class="family-meta">${f.section==='Rozgaar'?'Assigned separately from Rashan':'Rashan delivery assigned to you'}</p><div class="family-details"><span class="family-detail-row"><span class="family-detail-label">Month</span><b class="family-detail-value">${formatDate(a.month||currentMonth(),{monthName:true})}</b></span><span class="family-detail-row"><span class="family-detail-label">Status</span><b class="family-detail-value">${esc(a.status||'Assigned')}</b></span></div></article>`;}).join('')}</div>`:'<div class="card empty"><strong>No assigned families</strong>Nothing is assigned to you in this section for the ongoing month.</div>';
+}
 function renderFamilies(v){
-  if(!canSeeFamilyDetails()){
-    if(!D.families.length){v.innerHTML=`<section class="card"><p class="kpi-label">Total Rashan families</p><div class="big">${totalFamilies()}</div><p class="sub">Rozgaar families are separate and not counted here. No family is assigned to you for rashan, verification or reverification.</p></section>`;return;}
-    v.innerHTML=`<div class="section-head"><div><h2>My assigned families</h2><p>Only families assigned to you are shown.</p></div><span class="pill navy">Total Rashan families ${totalFamilies()}</span></div><div class="grid">${D.families.map(f=>`<article class="card family-card"><div class="family-top"><span class="pill ${f.section==='Rozgaar'?'yellow':''}">${esc(f.section)}</span>${statusPill(f.status)}</div><h3>${esc(f.label)}</h3><p class="family-meta">${esc(f.section)} family${f.case_type?' · '+esc(cleanText(f.case_type)):''}</p><div class="family-details">${(f.assignments||[]).map(a=>`<span class="family-detail-row"><span class="family-detail-label">${esc(a.purpose)}</span><b class="family-detail-value">${esc(a.status||'Assigned')}${a.month?' · '+formatDate(a.month):''}${a.due_date?' · Due '+formatDate(a.due_date):''}</b></span>`).join('')}</div></article>`).join('')}</div>`;return;
+  const mine=assignedFamilies().filter(f=>f.section==='Rashan');
+  const rozgaar=assignedFamilies().filter(f=>f.section==='Rozgaar');
+  const admin=canSeeFamilyDetails();
+  const tabs=[['mine','My Rashan Families',mine.length],['serials','Rashan Families serials',familySerials().length]];
+  if(rozgaar.length)tabs.push(['rozgaar','Rozgaar separate',rozgaar.length]);
+  if(admin)tabs.push(['all','All Families',D.families.length]);
+  if(!tabs.some(t=>t[0]===familyTab))familyTab='mine';
+  let body='';
+  if(familyTab==='mine'){
+    body=`<div class="section-head"><div><h2>My Rashan Families</h2><p>Families you must deliver rashan to in ${formatDate(currentMonth(),{monthName:true})}. Status updates from the Operations sheet.</p></div><span class="pill navy">${mine.length} assigned</span></div>${assignedFamilyCards(mine)}`;
+  }else if(familyTab==='serials'){
+    const assignedNos=new Set(mine.map(f=>Number(f.family_no)));
+    body=`<div class="section-head"><div><h2>Rashan Families serials</h2><p>Serial numbers only. No family details are shown here.</p></div><span class="pill navy">Total ${familySerials().length}</span></div><section class="card"><div class="family-serial-grid">${familySerials().map(n=>`<span class="family-serial ${assignedNos.has(Number(n))?'assigned':''}" title="${assignedNos.has(Number(n))?'Assigned to you this month':'Rashan family serial'}">${esc(n)}</span>`).join('')}</div>${mine.length?'<p class="sub family-serial-note">Highlighted serials are assigned to you this month.</p>':''}</section>`;
+  }else if(familyTab==='rozgaar'){
+    body=`<div class="section-head"><div><h2>Rozgaar separate</h2><p>Rozgaar families are totally separate and are not counted in Rashan families.</p></div><span class="pill yellow">${rozgaar.length} assigned</span></div>${assignedFamilyCards(rozgaar)}`;
+  }else if(admin){
+    const sectionCounts={Rashan:D.families.filter(f=>f.section==='Rashan').length,Rozgaar:D.families.filter(f=>f.section==='Rozgaar').length};
+    const filterCounts={All:D.families.filter(f=>f.section===familySection).length,Verified:D.families.filter(f=>f.section===familySection&&familyMatchesFilter(f)&&String(f.status||'').toLowerCase().includes('verified')&&!String(f.status||'').toLowerCase().includes('pending')).length,Pending:D.families.filter(f=>f.section===familySection&&String(f.status||'').toLowerCase().includes('pending')).length,Reverification:D.families.filter(f=>f.section===familySection&&String(f.status||'').toLowerCase().includes('reverification')).length};
+    body=`<div class="section-head"><div><h2>All Families</h2><p>Admins only. Rashan and Rozgaar remain separate.</p></div></div><div class="toolbar">${['Rashan','Rozgaar'].map(x=>`<button data-sec="${x}" class="${familySection===x?'section-active':''}">${x} Families<span class="count-badge">${sectionCounts[x]}</span></button>`).join('')}</div><div class="toolbar">${['All','Verified','Pending','Reverification'].map(x=>`<button data-filter="${x}" class="${familyFilter===x?'filter-active':''}">${x}<span class="count-badge">${filterCounts[x]}</span></button>`).join('')}${searchBox('q','Search family, registration, area or date')}<button id="exportFamilies" class="secondary">Export CSV</button></div><div id="list" class="grid"></div>`;
   }
-  const sectionCounts={Rashan:D.families.filter(f=>f.section==='Rashan').length,Rozgaar:D.families.filter(f=>f.section==='Rozgaar').length};
-  const filterCounts={All:D.families.filter(f=>f.section===familySection).length,Verified:D.families.filter(f=>f.section===familySection&&familyMatchesFilter({...f,status:f.status})&&String(f.status||'').toLowerCase().includes('verified')&&!String(f.status||'').toLowerCase().includes('pending')).length,Pending:D.families.filter(f=>f.section===familySection&&String(f.status||'').toLowerCase().includes('pending')).length,Reverification:D.families.filter(f=>f.section===familySection&&String(f.status||'').toLowerCase().includes('reverification')).length};
-  v.innerHTML=`<div class="toolbar">${['Rashan','Rozgaar'].map(s=>`<button data-sec="${s}" class="${familySection===s?'section-active':''}">${s} Families<span class="count-badge">${sectionCounts[s]}</span></button>`).join('')}</div>
-  <div class="toolbar">${['All','Verified','Pending','Reverification'].map(s=>`<button data-filter="${s}" class="${familyFilter===s?'filter-active':''}">${s}<span class="count-badge">${filterCounts[s]}</span></button>`).join('')}${searchBox('q',canSeeFamilyDetails()?'Search family, registration, area or date':'Search Family No. or status')}<button id="exportFamilies" class="secondary">Export CSV</button></div>
-  <div id="list" class="grid"></div>`;
-  const filtered=()=>{const q=$('#q').value.toLowerCase();return D.families.filter(f=>f.section===familySection).filter(familyMatchesFilter).filter(f=>{const safe=canSeeFamilyDetails()?{...f,verified_on:formatDate(f.verified_on),addition_month:formatDate(f.addition_month)}:{label:f.label,section:f.section,case_type:f.case_type,status:f.status};return JSON.stringify(safe).toLowerCase().includes(q);});};
-  const draw=()=>{
-    const rows=filtered();const privileged=canSeeFamilyDetails();
-    $('#list').innerHTML=rows.map(f=>`<article class="card family-card"><div class="family-top"><span class="pill ${f.section==='Rozgaar'?'yellow':''}">${esc(f.section)}</span>${statusPill(f.status)}</div><h3>${esc(cleanText(privileged?(f.exact_name||f.label):f.label))}</h3><p class="family-meta">${privileged?esc(f.label):esc(f.section+' family')}${privileged&&f.registration?' · Registration '+esc(f.registration):''}${privileged&&f.city?' · '+esc(cleanText(f.city)):''}</p>${privileged?`<div class="family-details"><span class="family-detail-row"><span class="family-detail-label">${esc(f.verified_label||'Verified on')}</span><b class="family-detail-value">${formatDate(f.verified_on)}</b></span><span class="family-detail-row"><span class="family-detail-label">Family added</span><b class="family-detail-value">${formatDate(f.addition_month)}</b></span><span class="family-detail-row"><span class="family-detail-label">Members</span><b class="family-detail-value">${esc(f.members_count||'')}</b></span><span class="family-detail-row family-address-row"><span class="family-detail-label">Address</span><b class="family-detail-value">${f.address?esc(cleanText(f.address)):'Not shown'}</b></span>${f.phone?`<span class="family-detail-row"><span class="family-detail-label">Phone</span><b class="family-detail-value">${esc(f.phone)}</b></span>`:''}${f.verified_by?`<span class="family-detail-row"><span class="family-detail-label">Verified by</span><b class="family-detail-value">${esc(cleanText(f.verified_by))}</b></span>`:''}${f.delivery_responsibility?`<span class="family-detail-row"><span class="family-detail-label">Delivery responsibility</span><b class="family-detail-value">${esc(cleanText(f.delivery_responsibility))}</b></span>`:''}</div>`:''}</article>`).join('')||'<div class="card empty"><strong>No families found</strong>Try a different section, filter or search.</div>';
-  };
+  v.innerHTML=`<div class="toolbar family-tabs" role="tablist" aria-label="Families sections">${tabs.map(t=>`<button role="tab" aria-selected="${familyTab===t[0]}" data-family-tab="${t[0]}" class="${familyTab===t[0]?'section-active':''}">${t[1]}<span class="count-badge">${t[2]}</span></button>`).join('')}</div>${body}`;
+  v.querySelectorAll('[data-family-tab]').forEach(b=>b.onclick=()=>{familyTab=b.dataset.familyTab;render();});
+  if(familyTab!=='all'||!admin)return;
+  const filtered=()=>{const q=$('#q').value.toLowerCase();return D.families.filter(f=>f.section===familySection).filter(familyMatchesFilter).filter(f=>JSON.stringify({...f,verified_on:formatDate(f.verified_on),addition_month:formatDate(f.addition_month)}).toLowerCase().includes(q));};
+  const draw=()=>{$('#list').innerHTML=filtered().map(f=>`<article class="card family-card"><div class="family-top"><span class="pill ${f.section==='Rozgaar'?'yellow':''}">${esc(f.section)}</span>${statusPill(f.status)}</div><h3>${esc(cleanText(f.exact_name||f.label))}</h3><p class="family-meta">${esc(f.label)}${f.registration?' · Registration '+esc(f.registration):''}${f.city?' · '+esc(cleanText(f.city)):''}</p><div class="family-details"><span class="family-detail-row"><span class="family-detail-label">${esc(f.verified_label||'Verified on')}</span><b class="family-detail-value">${formatDate(f.verified_on)}</b></span><span class="family-detail-row"><span class="family-detail-label">Family added</span><b class="family-detail-value">${formatDate(f.addition_month)}</b></span><span class="family-detail-row"><span class="family-detail-label">Members</span><b class="family-detail-value">${esc(f.members_count||'')}</b></span><span class="family-detail-row family-address-row"><span class="family-detail-label">Address</span><b class="family-detail-value">${f.address?esc(cleanText(f.address)):'Not shown'}</b></span>${f.phone?`<span class="family-detail-row"><span class="family-detail-label">Phone</span><b class="family-detail-value">${esc(f.phone)}</b></span>`:''}${f.verified_by?`<span class="family-detail-row"><span class="family-detail-label">Verified by</span><b class="family-detail-value">${esc(cleanText(f.verified_by))}</b></span>`:''}${f.delivery_responsibility?`<span class="family-detail-row"><span class="family-detail-label">Delivery responsibility</span><b class="family-detail-value">${esc(cleanText(f.delivery_responsibility))}</b></span>`:''}</div></article>`).join('')||'<div class="card empty"><strong>No families found</strong>Try a different section, filter or search.</div>';};
   v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{familySection=b.dataset.sec;render();});
   v.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{familyFilter=b.dataset.filter;render();});
   $('#q').oninput=draw;draw();
-  $('#exportFamilies').onclick=()=>downloadCsv('families.csv',canSeeFamilyDetails()?[['Family','Section','Status','Verified label','Verified date','Family added'],...filtered().map(f=>[f.exact_name||f.label,f.section,f.status,f.verified_label||'Verified on',formatDate(f.verified_on),formatDate(f.addition_month)])]:[['Family','Section','Type','Status'],...filtered().map(f=>[f.label,f.section,f.case_type||'',f.status])]);
+  $('#exportFamilies').onclick=()=>downloadCsv('families.csv',[['Family','Section','Status','Verified label','Verified date','Family added'],...filtered().map(f=>[f.exact_name||f.label,f.section,f.status,f.verified_label||'Verified on',formatDate(f.verified_on),formatDate(f.addition_month)])]);
 }
 
 function renderRashan(v){
@@ -667,11 +694,12 @@ function renderRashan(v){
 }
 
 function renderRozgaar(v){
-  const families=D.families.filter(f=>f.section==='Rozgaar');
+  const admin=canSeeFamilyDetails();
+  const families=admin?D.families.filter(f=>f.section==='Rozgaar'):assignedFamilies().filter(f=>f.section==='Rozgaar');
   const rows=recordsOf('rozgaar');
-  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">${canSeeFamilyDetails()?'Rozgaar families':'Assigned Rozgaar families'}</p><div class="big">${families.length}</div></div><div class="card"><p class="kpi-label">Cases</p><div class="big">${rows.length}</div></div></div>
-  <div class="section-head"><div><h2>Rozgaar families</h2><p>Kept separate from Rashan families.</p></div></div>
-  <div class="grid">${families.map(f=>`<article class="card family-card"><div class="family-top"><span class="pill yellow">Rozgaar</span>${statusPill(f.status)}</div><h3>${esc(cleanText(canSeeFamilyDetails()?(f.exact_name||f.label):f.label))}</h3><p class="family-meta">${canSeeFamilyDetails()?esc(f.label):'Rozgaar family'}${canSeeFamilyDetails()&&f.registration?' · Registration '+esc(f.registration):''}</p>${canSeeFamilyDetails()?`<div class="family-details"><span class="family-detail-row"><span class="family-detail-label">${esc(f.verified_label||'Verified on')}</span><b class="family-detail-value">${formatDate(f.verified_on)}</b></span><span class="family-detail-row"><span class="family-detail-label">Family added</span><b class="family-detail-value">${formatDate(f.addition_month)}</b></span><span class="family-detail-row"><span class="family-detail-label">Members</span><b class="family-detail-value">${esc(f.members_count||'')}</b></span><span class="family-detail-row family-address-row"><span class="family-detail-label">Address</span><b class="family-detail-value">${f.address?esc(cleanText(f.address)):'Not shown'}</b></span></div>`:''}</article>`).join('')}</div>
+  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">${admin?'Rozgaar families':'Assigned Rozgaar families'}</p><div class="big">${families.length}</div><p class="sub">Separate from Rashan families</p></div><div class="card"><p class="kpi-label">Cases</p><div class="big">${rows.length}</div></div></div>
+  <div class="section-head"><div><h2>Rozgaar families</h2><p>Kept separate from Rashan families and not counted in the Rashan total.</p></div></div>
+  ${admin?`<div class="grid">${families.map(f=>`<article class="card family-card"><div class="family-top"><span class="pill yellow">Rozgaar</span>${statusPill(f.status)}</div><h3>${esc(cleanText(f.exact_name||f.label))}</h3><p class="family-meta">${esc(f.label)}${f.registration?' · Registration '+esc(f.registration):''}</p><div class="family-details"><span class="family-detail-row"><span class="family-detail-label">${esc(f.verified_label||'Verified on')}</span><b class="family-detail-value">${formatDate(f.verified_on)}</b></span><span class="family-detail-row"><span class="family-detail-label">Family added</span><b class="family-detail-value">${formatDate(f.addition_month)}</b></span><span class="family-detail-row"><span class="family-detail-label">Members</span><b class="family-detail-value">${esc(f.members_count||'')}</b></span><span class="family-detail-row family-address-row"><span class="family-detail-label">Address</span><b class="family-detail-value">${f.address?esc(cleanText(f.address)):'Not shown'}</b></span></div></article>`).join('')}</div>`:assignedFamilyCards(families)}
   ${recordSection('rozgaar','Rozgaar and Education case',['Case title','Details','Month','Status'])}`;
   bindRecordForm(v,'rozgaar');
 }
@@ -689,7 +717,7 @@ function renderImport(v){
   v.innerHTML=`<div class="grid">
     <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Finance sheet</h3><p class="sub">Donations update from December 2026 onward. Summary rows are excluded and duplicate records are checked.</p><div class="detail-list"><div class="detail-row"><span>Donation records</span><strong>${D.donations.length}</strong></div><div class="detail-row"><span>Total</span><strong>${money(totals().don)}</strong></div></div></article>
     <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Operations sheet</h3><p class="sub">Rashan delivery updates from December 2026 onward.</p><div class="detail-list"><div class="detail-row"><span>Rashan records</span><strong>${D.rashan.length}</strong></div></div></article>
-    <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Verification sheet</h3><p class="sub">Families update with Rashan and Rozgaar kept separate.</p><div class="detail-list"><div class="detail-row"><span>Rashan families</span><strong>${totalFamilies()}</strong></div>${D.family_summary?.rozgaar!==undefined?`<div class="detail-row"><span>Rozgaar families (separate)</span><strong>${D.family_summary.rozgaar}</strong></div>`:''}</div></article>
+    <article class="card"><span class="pill green">Auto update</span><h3 style="margin-top:14px">Verification sheet</h3><p class="sub">Families update with Rashan and Rozgaar kept separate.</p><div class="detail-list"><div class="detail-row"><span>Rashan families</span><strong>${totalFamilies()}</strong></div>${D.permissions.admin&&D.family_summary?.rozgaar!==undefined?`<div class="detail-row"><span>Rozgaar families (separate)</span><strong>${D.family_summary.rozgaar}</strong></div>`:''}</div></article>
   </div><section class="card" style="margin-top:16px"><h3>Sync schedule</h3><p class="sub">The three approved sheets are checked daily at 11:00 PM PKT. Unmatched names are reported for Admin review and are not guessed.</p><button id="refreshData" class="action">Refresh portal data</button></section>`;
   $('#refreshData').onclick=async()=>{D=sanitizeBootstrap(await api('/api/bootstrap'));rememberNotifications();updateNotificationBadges();renderNav();render();toast('Portal data refreshed.');};
 }
@@ -697,7 +725,7 @@ function renderReadiness(v){
   if(!D.permissions.admin){v.innerHTML='<div class="card empty"><strong>Admins only</strong>Real Data Readiness is available to Admins only.</div>';return;}
   const checks=[
     ['Active members',D.members.length===53,`${D.members.length} members`],
-    ['Rashan families',totalFamilies()===50,`${totalFamilies()} Rashan families. Rozgaar families are separate (${D.families.filter(f=>f.section==='Rozgaar').length}) and not counted in the total.`],
+    ['Rashan families',totalFamilies()===50,`${totalFamilies()} Rashan families. Rozgaar families are separate and not counted in the total.`],
     ['Finance scope',true,'December 2026 onward only'],
     ['Rashan scope',true,'December 2026 onward only'],
     ['Audit',true,'Major checks only'],
