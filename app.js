@@ -73,7 +73,7 @@ const PAGE_META={
   Dashboard:'Your chapter record for this month',
   Members:'Chapter members, roles and RG assignments',
   'Member Progress':'Admin view of every member contribution and pending work',
-  Finance:'Donations, expenses and Chapter Backup from December 2026',
+  Finance:'Donations and expenses from December 2026',
   'RG Donations':'RG targets, collection and remaining amount',
   Families:'Rashan families with verification status. Rozgaar families are separate.',
   Rashan:'Monthly assignments, delivery status and checklist',
@@ -121,7 +121,7 @@ function sanitizeBootstrap(d){
   d.donation_monthly=(Array.isArray(d.donation_monthly)?d.donation_monthly:[]).filter(x=>/^\d{4}-\d{2}$/.test(String(x?.month||''))&&String(x.month)>='2026-12').map(x=>({month:x.month,total:Math.max(0,Number(x.total||0)),entries:Math.max(0,Math.round(Number(x.entries||0)))})) .sort((a,b)=>b.month.localeCompare(a.month));
   d.expense_monthly=(Array.isArray(d.expense_monthly)?d.expense_monthly:[]).filter(x=>/^\d{4}-\d{2}$/.test(String(x?.month||''))&&String(x.month)>='2026-12').map(x=>({month:x.month,total:Math.max(0,Number(x.total||0)),entries:Math.max(0,Math.round(Number(x.entries||0)))})) .sort((a,b)=>b.month.localeCompare(a.month));
   d.rashan_summary={monthly:d.rashan_monthly,...(rashanPrivileged||d.permissions?.audit?{pending_current_month:Number(d.rashan_summary?.pending_current_month||0),missing_status_current_month:Number(d.rashan_summary?.missing_status_current_month||0),new_families_unverified_current_month:Number(d.rashan_summary?.new_families_unverified_current_month||0),finance_pending_current_month:Number(d.rashan_summary?.finance_pending_current_month||0)}:{})};
-  if(!d.permissions?.finance&&d.settings){d.settings=Object.fromEntries(Object.entries(d.settings).filter(([k])=>k.startsWith(`rg${d.member?.rg}_target_`)));}
+  if(d.settings&&!d.permissions?.admin){d.settings=Object.fromEntries(Object.entries(d.settings).filter(([k])=>k!=='opening_balance'&&(d.permissions?.finance||k.startsWith(`rg${d.member?.rg}_target_`))));}
   if(Array.isArray(d.members)&&!(d.permissions?.admin||d.permissions?.hr))d.members=d.members.map(m=>m.member_id===d.member?.member_id?m:{...m,phone:undefined});
   if(!d.permissions?.finance){d.expenses=[];if(Array.isArray(d.donations)){const ownIds=new Set((d.members||[]).filter(m=>Number(m.rg)===Number(d.member?.rg)).map(m=>m.member_id));d.donations=d.donations.filter(x=>x.member_id===d.member?.member_id||Number(x.rg)===Number(d.member?.rg)&&(x.category==='RG total only'||(d.member?.rg_lead&&ownIds.has(x.member_id))));}}
   if(d.photo&&!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(d.photo))d.photo=null;
@@ -157,6 +157,8 @@ function sanitizeBootstrap(d){
       if(r.kind==='hr')return !!(d.permissions?.admin||d.permissions?.hr);
       if(r.kind==='graphics')return !!(d.permissions?.admin||d.permissions?.graphics);
       if(r.kind==='rozgaar')return !!(d.permissions?.admin||d.permissions?.documentation||String(d.member?.area||'').toLowerCase().includes('rozgaar'));
+      if(r.kind==='expense')return !!d.permissions?.finance;
+      if(r.kind==='rashan')return !!d.permissions?.operations;
       return !!d.permissions?.admin;
     }).map(r=>{
       if(r.kind!=='blood'||d.permissions?.admin||d.permissions?.bdd||r.owner_id===d.member?.member_id)return r;
@@ -377,12 +379,12 @@ $('#moreSheet').addEventListener('click',e=>{if(e.target.id==='moreSheet')$('#mo
 function totals(){
   const don=D.donations.reduce((a,x)=>a+Number(x.amount||0),0);
   const exp=D.expenses.reduce((a,x)=>a+Number(x.amount||0),0);
-  const opening=Number(D.settings.opening_balance||0);
+  const opening=D.permissions.admin?Number(D.settings.opening_balance||0):0;
   const decDon=D.donations.filter(x=>String(x.month||'')<'2027-01').reduce((a,x)=>a+Number(x.amount||0),0);
   const decExp=D.expenses.filter(x=>String(x.month||'')<'2027-01').reduce((a,x)=>a+Number(x.amount||0),0);
   const janDon=D.donations.filter(x=>String(x.month||'')>='2027-01').reduce((a,x)=>a+Number(x.amount||0),0);
   const janExp=D.expenses.filter(x=>String(x.month||'')>='2027-01').reduce((a,x)=>a+Number(x.amount||0),0);
-  return{don,exp,opening,decDon,decExp,janDon,janExp,backupStartJan:opening+decDon-decExp,backup:opening+don-exp};
+  return{don,exp,opening,decDon,decExp,janDon,janExp,backupStartJan:D.permissions.admin?opening+decDon-decExp:null,backup:D.permissions.admin?opening+don-exp:null};
 }
 function rgTargetMonth(){return currentMonth();}
 function rgData(){
@@ -522,14 +524,14 @@ function renderFinance(v,t){
   const months=[...new Set(D.donations.map(d=>d.month).filter(Boolean))].sort().reverse();
   const categories=['Current Member','Former Member','External Donor'].map(c=>({c,total:D.donations.filter(d=>d.category===c).reduce((a,d)=>a+Number(d.amount||0),0)}));
   const maxCat=Math.max(1,...categories.map(x=>x.total));
-  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">Collection this month</p><div class="big">${money(currentMonthCollection().total)}</div><p class="sub">${formatDate(currentMonth(),{monthName:true})} · ${currentMonthCollection().entries} entries · Backup not included</p></div>${D.permissions.finance?`<div class="card"><p class="kpi-label">Expenses</p><div class="big">${money(t.exp)}</div><p class="sub">Recorded expenses</p></div><div class="card"><p class="kpi-label">Chapter Backup</p><div class="big">${money(t.backup)}</div><p class="sub">Opening balance plus donations minus expenses</p></div>`:''}</div>
-  <div class="section-head"><div><h2>Monthly collection</h2><p>Every member can view total collection by month. Chapter Backup is separate and is not added to any monthly amount.</p></div><select id="collectionMonth" aria-label="Select collection month">${collections.map(x=>`<option value="${esc(x.month)}" ${financeCollectionMonth===x.month?'selected':''}>${formatDate(x.month,{monthName:true})}</option>`).join('')}</select></div>
-  <section class="card"><div class="detail-list"><div class="detail-row"><span>${formatDate(selectedCollection.month,{monthName:true})} total collection</span><strong>${money(selectedCollection.total)}</strong></div><div class="detail-row"><span>Entries</span><strong>${selectedCollection.entries}</strong></div><div class="detail-row"><span>Chapter Backup included</span><strong>No, backup is separate</strong></div></div></section>
+  v.innerHTML=`<div class="grid"><div class="card"><p class="kpi-label">Collection this month</p><div class="big">${money(currentMonthCollection().total)}</div><p class="sub">${formatDate(currentMonth(),{monthName:true})} · ${currentMonthCollection().entries} entries ${D.permissions.admin?' · Backup not included':''}</p></div>${D.permissions.finance?`<div class="card"><p class="kpi-label">Expenses</p><div class="big">${money(t.exp)}</div><p class="sub">Recorded expenses</p></div>`:''}${D.permissions.admin?`<div class="card"><p class="kpi-label">Chapter Backup</p><div class="big">${money(t.backup)}</div><p class="sub">Admins only · Opening balance plus donations minus expenses</p></div>`:''}</div>
+  <div class="section-head"><div><h2>Monthly collection</h2><p>Every member can view total collection by month.${D.permissions.admin?' Chapter Backup is separate and is not added to any monthly amount.':''}</p></div><select id="collectionMonth" aria-label="Select collection month">${collections.map(x=>`<option value="${esc(x.month)}" ${financeCollectionMonth===x.month?'selected':''}>${formatDate(x.month,{monthName:true})}</option>`).join('')}</select></div>
+  <section class="card"><div class="detail-list"><div class="detail-row"><span>${formatDate(selectedCollection.month,{monthName:true})} total collection</span><strong>${money(selectedCollection.total)}</strong></div><div class="detail-row"><span>Entries</span><strong>${selectedCollection.entries}</strong></div>${D.permissions.admin?'<div class="detail-row"><span>Chapter Backup included</span><strong>No, backup is separate</strong></div>':''}</div></section>
   <section class="card"><div class="table-wrap"><table><thead><tr><th>Month</th><th>Entries</th><th>Total collection</th></tr></thead><tbody>${collections.map(x=>`<tr><td><strong>${formatDate(x.month,{monthName:true})}</strong><small>${formatDate(x.month)}</small></td><td>${x.entries}</td><td><strong>${money(x.total)}</strong></td></tr>`).join('')}</tbody></table></div></section>
   <div class="section-head"><div><h2>Monthly expenses</h2><p>Every member can view total expenses by month. Individual expense details stay with Admins and Finance.</p></div><select id="expenseMonth" aria-label="Select expense month">${expenseMonths.map(x=>`<option value="${esc(x.month)}" ${financeExpenseMonth===x.month?'selected':''}>${formatDate(x.month,{monthName:true})}</option>`).join('')}</select></div>
   <section class="card"><div class="detail-list"><div class="detail-row"><span>${formatDate(selectedExpense.month,{monthName:true})} total expenses</span><strong>${money(selectedExpense.total)}</strong></div><div class="detail-row"><span>Expense entries</span><strong>${selectedExpense.entries}</strong></div></div></section>
   <section class="card"><div class="table-wrap"><table><thead><tr><th>Month</th><th>Entries</th><th>Total expenses</th></tr></thead><tbody>${expenseMonths.map(x=>`<tr><td><strong>${formatDate(x.month,{monthName:true})}</strong><small>${formatDate(x.month)}</small></td><td>${x.entries}</td><td><strong>${money(x.total)}</strong></td></tr>`).join('')}</tbody></table></div></section>
-  ${D.permissions.finance?`<div class="section-head"><div><h2>Chapter Backup breakdown</h2><p>Opening balance, donations and expenses reconcile to the current backup.</p></div></div>
+  ${D.permissions.admin?`<div class="section-head"><div><h2>Chapter Backup breakdown</h2><p>Opening balance, donations and expenses reconcile to the current backup.</p></div></div>
   <section class="card"><div class="detail-list">
     <div class="detail-row"><span>Opening balance</span><strong>${money(t.opening)}</strong></div>
     <div class="detail-row"><span>December 2026 donations</span><strong>${money(t.decDon)}</strong></div>
@@ -538,8 +540,8 @@ function renderFinance(v,t){
     <div class="detail-row"><span>January 2027 donations so far</span><strong>${money(t.janDon)}</strong></div>
     <div class="detail-row"><span>January 2027 expenses so far</span><strong>-${money(t.janExp)}</strong></div>
     <div class="detail-row"><span>Current Chapter Backup</span><strong>${money(t.backup)}</strong></div>
-  </div></section>
-  <div class="section-head"><div><h2>Expense records</h2><p>Aggregate month records are shown as recorded. No per-family split is invented.</p></div></div>
+  </div></section>`:''}
+  ${D.permissions.finance?`<div class="section-head"><div><h2>Expense records</h2><p>Aggregate month records are shown as recorded. No per-family split is invented.</p></div></div>
   <section class="card">${D.expenses.length?`<div class="table-wrap"><table><thead><tr><th>Month</th><th>Expense</th><th>Category</th><th>Amount</th></tr></thead><tbody>${D.expenses.map(e=>`<tr><td>${formatDate(e.month)}</td><td><strong>${esc(cleanText(e.title||'Expense'))}</strong></td><td>${esc(cleanText(e.category||''))}</td><td><strong>${money(e.amount)}</strong></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><strong>No expense records</strong>Recorded expenses will appear here.</div>'}</section>`:''}
   <div class="section-head"><div><h2>Donation categories</h2><p>Current members, former members and external donors stay separate.</p></div></div>
   <section class="card">${categories.map(x=>`<div class="bar-row"><strong>${esc(x.c.split(' ')[0])}</strong><div class="bar-track"><i style="width:${Math.round(x.total/maxCat*100)}%"></i></div><span class="bar-value">${money(x.total)}</span></div>`).join('')}</section>
@@ -695,6 +697,7 @@ function renderImport(v){
   $('#refreshData').onclick=async()=>{D=sanitizeBootstrap(await api('/api/bootstrap'));rememberNotifications();updateNotificationBadges();renderNav();render();toast('Portal data refreshed.');};
 }
 function renderReadiness(v){
+  if(!D.permissions.admin){v.innerHTML='<div class="card empty"><strong>Admins only</strong>Real Data Readiness is available to Admins only.</div>';return;}
   const checks=[
     ['Active members',D.members.length===53,`${D.members.length} members`],
     ['Rashan families',totalFamilies()===50,`${totalFamilies()} Rashan families. Rozgaar families are separate (${D.families.filter(f=>f.section==='Rozgaar').length}) and not counted in the total.`],
