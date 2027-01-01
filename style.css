@@ -799,3 +799,6 @@ td .pill,td .status-pill{vertical-align:middle}
   .member-card .member-detail-row>span{font-size:13px}
   .member-card .member-date,.member-card .member-phone{font-size:13.5px}
 }
+
+/* Launch audit accessibility and overflow fixes */
+.table-wrap{overflow-x:auto!important;overflow-y:visible!important}.family-top,.record-card .family-top,.member-badges{flex-wrap:wrap!important}.record-form-card{scroll-margin-top:92px}input,select,textarea{font-size:16px}.round-btn,.side-logout,#showPw{min-width:44px;min-height:44px}.rg-card:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
