@@ -93,10 +93,12 @@ let D=null,page='Dashboard',familySection='Rashan',familyFilter='All',familyTab=
 let knownNotificationIds=new Set(),notificationPollTimer=null,notificationPollBusy=false;
 
 function canSeeFamilyDetails(){return !!D?.permissions?.admin;}
-function assignedFamilies(){return Array.isArray(D?.assigned_families)?[...D.assigned_families].sort((a,b)=>(a.section==='Rozgaar')-(b.section==='Rozgaar')||Number(a.family_no||0)-Number(b.family_no||0)):[];}
+const RASHAN_FAMILY_NUMBERS=[1,2,3,6,7,11,13,14,15,16,19,20,25,28,30,31,32,36,37,38,41,44,47,48,49,50,51,53,54,57,58,60,61,62,63,64,65,66,68,69,71,72,73,74,76,78,79,80,81,82];
+function familyNumber(x){const m=String(x?.registration||'').match(/(\d+)\s*$/);return m?Number(m[1]):Number(x?.family_number||x?.family_no||0);} function familyLabel(x){return 'Family No. '+familyNumber(x);}
+function assignedFamilies(){return Array.isArray(D?.assigned_families)?[...D.assigned_families].sort((a,b)=>(a.section==='Rozgaar')-(b.section==='Rozgaar')||familyNumber(a)-familyNumber(b)):[];}
 function familySerials(){return Array.isArray(D?.family_serials)?D.family_serials:[];}
 function totalFamilies(){return Number(D?.family_summary?.total??D?.families?.length??0);}
-function rashanPrivileged(){return !!(D?.permissions?.admin||D?.permissions?.operations);} function rashanRegistrationNo(r){const m=String(r?.registration||'').match(/(\d+)\s*$/);return m?Number(m[1]):Number(r?.family_no||0);} function sortRashanRows(rows){return [...(rows||[])].sort((a,b)=>String(b.month||'').localeCompare(String(a.month||''))||rashanRegistrationNo(a)-rashanRegistrationNo(b)||Number(a.family_no||0)-Number(b.family_no||0));}
+function rashanPrivileged(){return !!(D?.permissions?.admin||D?.permissions?.operations);} function rashanRegistrationNo(r){return familyNumber(r);} function sortRashanRows(rows){return [...(rows||[])].sort((a,b)=>String(b.month||'').localeCompare(String(a.month||''))||rashanRegistrationNo(a)-rashanRegistrationNo(b)||Number(a.family_no||0)-Number(b.family_no||0));}
 function rashanMonthly(){const rows=Array.isArray(D?.rashan_monthly)?D.rashan_monthly:[];const map=new Map(rows.map(x=>[x.month,Number(x.delivered_families||0)]));if(!map.has(currentMonth()))map.set(currentMonth(),0);return [...map.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([month,delivered_families])=>({month,delivered_families}));}
 function rashanDeliveredIn(month){return rashanMonthly().find(x=>x.month===month)?.delivered_families||0;}
 function monthlyCollections(){
@@ -124,7 +126,7 @@ function sanitizeBootstrap(d){
   d.donation_monthly=(Array.isArray(d.donation_monthly)?d.donation_monthly:[]).filter(x=>/^\d{4}-\d{2}$/.test(String(x?.month||''))&&String(x.month)>='2026-12').map(x=>({month:x.month,total:Math.max(0,Number(x.total||0)),entries:Math.max(0,Math.round(Number(x.entries||0)))})) .sort((a,b)=>b.month.localeCompare(a.month));
   d.expense_monthly=(Array.isArray(d.expense_monthly)?d.expense_monthly:[]).filter(x=>/^\d{4}-\d{2}$/.test(String(x?.month||''))&&String(x.month)>='2026-12').map(x=>({month:x.month,total:Math.max(0,Number(x.total||0)),entries:Math.max(0,Math.round(Number(x.entries||0)))})) .sort((a,b)=>b.month.localeCompare(a.month));
   d.rashan_summary={monthly:d.rashan_monthly,...(rashanPrivileged||d.permissions?.audit?{pending_current_month:Number(d.rashan_summary?.pending_current_month||0),missing_status_current_month:Number(d.rashan_summary?.missing_status_current_month||0),new_families_unverified_current_month:Number(d.rashan_summary?.new_families_unverified_current_month||0),finance_pending_current_month:Number(d.rashan_summary?.finance_pending_current_month||0)}:{})};
-  d.own_rashan=(Array.isArray(d.own_rashan)?d.own_rashan:[]).filter(r=>/^\d{4}-\d{2}$/.test(String(r?.month||''))&&Number.isFinite(Number(r.family_no))).map(r=>({source_key:String(r.source_key||''),month:r.month,family_no:Number(r.family_no),label:'Family No. '+Number(r.family_no),amount:Number(r.amount||0),assigned_to:String(r.assigned_to||''),status:['Delivered','Pending'].includes(r.status)?r.status:'Pending',delivery_date:String(r.delivery_date||''),status_source:String(r.status_source||''),status_marked_by:String(r.status_marked_by||''),status_marked_at:String(r.status_marked_at||'')}));d.own_rashan=sortRashanRows(d.own_rashan);if(Array.isArray(d.rashan))d.rashan=sortRashanRows(d.rashan);
+  d.own_rashan=(Array.isArray(d.own_rashan)?d.own_rashan:[]).filter(r=>/^\d{4}-\d{2}$/.test(String(r?.month||''))&&Number.isFinite(Number(r.family_no))).map(r=>({source_key:String(r.source_key||''),month:r.month,family_no:Number(r.family_no),family_number:familyNumber(r),registration:String(r.registration||''),label:familyLabel(r),amount:Number(r.amount||0),assigned_to:String(r.assigned_to||''),status:['Delivered','Pending'].includes(r.status)?r.status:'Pending',delivery_date:String(r.delivery_date||''),status_source:String(r.status_source||''),status_marked_by:String(r.status_marked_by||''),status_marked_at:String(r.status_marked_at||'')}));d.own_rashan=sortRashanRows(d.own_rashan);if(Array.isArray(d.rashan))d.rashan=sortRashanRows(d.rashan.map(r=>({...r,family_number:familyNumber(r),label:familyLabel(r)})));
   if(d.settings&&!d.permissions?.admin){d.settings=Object.fromEntries(Object.entries(d.settings).filter(([k])=>k!=='opening_balance'&&(d.permissions?.finance||k.startsWith(`rg${d.member?.rg}_target_`))));}
   if(Array.isArray(d.members)&&!(d.permissions?.admin||d.permissions?.hr))d.members=d.members.map(m=>m.member_id===d.member?.member_id?m:{...m,phone:undefined});
   if(!d.permissions?.finance){d.expenses=[];if(Array.isArray(d.donations)){const ownIds=new Set((d.members||[]).filter(m=>Number(m.rg)===Number(d.member?.rg)).map(m=>m.member_id));d.donations=d.donations.filter(x=>(x.member_id&&ownIds.has(x.member_id)&&String(x.category||'Current Member')==='Current Member')||(Number(x.rg)===Number(d.member?.rg)&&x.category==='RG total only'));}}
@@ -134,32 +136,33 @@ function sanitizeBootstrap(d){
     d._ownRashanAssignments=d.rashan.filter(r=>{
       const a=String(r.assigned_to||'').toLowerCase(),b=String(r.delivered_by||'').toLowerCase();
       return a===me||b===me||a===myId||b===myId;
-    }).map(r=>({month:r.month,family_no:r.family_no,label:r.label||('Family No. '+r.family_no),status:r.status,delivery_date:r.delivery_date}));
+    }).map(r=>({month:r.month,family_no:r.family_no,family_number:familyNumber(r),registration:r.registration,label:familyLabel(r),status:r.status,delivery_date:r.delivery_date}));
     d.rashan=[];
   }
   {
     const month=currentMonth();
     const normStatus=x=>{const v=String(x||'').trim().toLowerCase();return v==='delivered'||v==='dilevered'?'Delivered':(v.includes('pending')||v.includes('assigned')?'Pending':'Not delivered');};
-    const safeAssigned=(f,a)=>({family_no:Number(f.family_no),label:'Family No. '+Number(f.family_no),section:f.section==='Rozgaar'?'Rozgaar':'Rashan',assignments:[{purpose:a?.purpose||(f.section==='Rozgaar'?'Rozgaar':'Rashan delivery'),month:a?.month||month,status:f.section==='Rozgaar'?'Assigned':normStatus(a?.status),rashan_source_key:a?.rashan_source_key||'',amount:Number(a?.amount||0),assigned_to:a?.assigned_to||'',status_source:a?.status_source||'',status_marked_by:a?.status_marked_by||'',status_marked_at:a?.status_marked_at||'',can_mark:!!a?.can_mark}]});
+    const safeAssigned=(f,a)=>({family_no:Number(f.family_no),family_number:familyNumber(f),registration:String(f.registration||''),label:familyLabel(f),section:f.section==='Rozgaar'?'Rozgaar':'Rashan',assignments:[{purpose:a?.purpose||(f.section==='Rozgaar'?'Rozgaar':'Rashan delivery'),month:a?.month||month,status:f.section==='Rozgaar'?'Assigned':normStatus(a?.status),rashan_source_key:a?.rashan_source_key||'',amount:Number(a?.amount||0),assigned_to:a?.assigned_to||'',status_source:a?.status_source||'',status_marked_by:a?.status_marked_by||'',status_marked_at:a?.status_marked_at||'',can_mark:!!a?.can_mark}]});
     let assigned=[];
     if(Array.isArray(d.assigned_families))assigned=d.assigned_families.filter(f=>Number.isFinite(Number(f.family_no))).map(f=>safeAssigned(f,(f.assignments||[])[0]));
     else{
       const me=String(d.member?.name||'').toLowerCase(),myId=String(d.member?.member_id||'').toLowerCase();
       const rashanRows=(d._ownRashanAssignments||d.rashan||[]).filter(r=>r.month===month&&((d._ownRashanAssignments)||String(r.assigned_to||'').toLowerCase()===me||String(r.delivered_by||'').toLowerCase()===me||String(r.assigned_to||'').toLowerCase()===myId||String(r.delivered_by||'').toLowerCase()===myId));
-      assigned=rashanRows.map(r=>safeAssigned({family_no:r.family_no,section:'Rashan'},{month,status:r.status}));
+      assigned=rashanRows.map(r=>safeAssigned({family_no:r.family_no,family_number:familyNumber(r),registration:r.registration,section:'Rashan'},{month,status:r.status}));
       if(!assigned.length&&Array.isArray(d.families))assigned=d.families.flatMap(f=>(f.assignments||[]).filter(a=>a.purpose==='Rashan delivery'&&a.month===month).map(a=>safeAssigned(f,a)));
       const roz=(Array.isArray(d.families)?d.families:[]).filter(f=>f.section==='Rozgaar'&&(f.assignments||[]).some(a=>a.purpose==='Rozgaar')).map(f=>safeAssigned(f,{month}));
       assigned=[...assigned,...roz];
     }
-    const seen=new Set();d.assigned_families=assigned.filter(f=>!seen.has(f.family_no)&&seen.add(f.family_no)).sort((a,b)=>a.family_no-b.family_no);
+    const seen=new Set();d.assigned_families=assigned.filter(f=>!seen.has(f.family_no)&&seen.add(f.family_no)).sort((a,b)=>(a.section==='Rozgaar')-(b.section==='Rozgaar')||familyNumber(a)-familyNumber(b));
     if(!d.family_summary)d.family_summary={};
-    const serialSource=Array.isArray(d.family_serials)&&d.family_serials.length?d.family_serials:(Array.isArray(d.families)?d.families.filter(f=>f.section==='Rashan').map(f=>f.family_no):[]);
+    const serialSource=Array.isArray(d.family_serials)&&d.family_serials.length?d.family_serials:(Array.isArray(d.families)?d.families.filter(f=>f.section==='Rashan').map(f=>familyNumber(f)):[]);
     d.family_serials=[...new Set(serialSource.map(Number).filter(Number.isFinite))].sort((a,b)=>a-b);
-    if(!d.family_serials.length&&Number(d.family_summary.total||d.family_summary.rashan)>0)d.family_serials=Array.from({length:Number(d.family_summary.total||d.family_summary.rashan)},(_,i)=>i+1);
+    if(!d.family_serials.length&&Number(d.family_summary.total||d.family_summary.rashan)>0)d.family_serials=[...RASHAN_FAMILY_NUMBERS];
     const rashanCount=d.family_serials.length||Number(d.family_summary.rashan||d.family_summary.total||0);
     d.family_summary.total=rashanCount;d.family_summary.rashan=rashanCount;d.family_summary.month=month;
     d.family_summary.assigned=d.assigned_families.filter(f=>f.section==='Rashan').length;
     d.family_summary.assigned_rozgaar=d.assigned_families.filter(f=>f.section==='Rozgaar').length;
+    if(privileged&&Array.isArray(d.families))d.families=d.families.map(f=>({...f,family_number:familyNumber(f),label:familyLabel(f)})).sort((a,b)=>(a.section==='Rozgaar')-(b.section==='Rozgaar')||familyNumber(a)-familyNumber(b));
     if(!privileged){delete d.family_summary.rozgaar;d.families=d.assigned_families;}
     if(!(privileged||d.permissions?.documentation))delete d.family_summary.verification;
     if(d.family_summary.verification)d.family_summary.verification={verified:Number(d.family_summary.verification.verified||0),pending:Number(d.family_summary.verification.pending||0),reverification:Number(d.family_summary.verification.reverification||0)};
@@ -675,7 +678,7 @@ function renderFamilies(v){
   if(familyTab==='mine'){
     body=`<div class="section-head"><div><h2>My Rashan Families</h2><p>Families you must deliver rashan to in ${formatDate(currentMonth(),{monthName:true})}. Tick delivered when done. Operations sheet status also syncs here.</p></div><span class="pill navy">${mine.length} assigned</span></div>${assignedFamilyCards(mine)}`;
   }else if(familyTab==='serials'){
-    const assignedNos=new Set(mine.map(f=>Number(f.family_no)));
+    const assignedNos=new Set(mine.map(f=>familyNumber(f)));
     body=`<div class="section-head"><div><h2>Rashan Families serials</h2><p>Serial numbers only. No family details are shown here.</p></div><span class="pill navy">Total ${familySerials().length}</span></div><section class="card"><div class="family-serial-grid">${familySerials().map(n=>`<span class="family-serial ${assignedNos.has(Number(n))?'assigned':''}" title="${assignedNos.has(Number(n))?'Assigned to you this month':'Rashan family serial'}">${esc(n)}</span>`).join('')}</div>${mine.length?'<p class="sub family-serial-note">Highlighted serials are assigned to you this month.</p>':''}</section>`;
   }else if(familyTab==='rozgaar'){
     body=`<div class="section-head"><div><h2>Rozgaar separate</h2><p>Rozgaar families are totally separate and are not counted in Rashan families.</p></div><span class="pill yellow">${rozgaar.length} assigned</span></div>${assignedFamilyCards(rozgaar)}`;
@@ -693,7 +696,7 @@ function renderFamilies(v){
   v.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{familySection=b.dataset.sec;render();});
   v.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{familyFilter=b.dataset.filter;render();});
   $('#q').oninput=draw;draw();
-  $('#exportFamilies').onclick=()=>downloadCsv('families.csv',[['Family','Section','Status','Verified label','Verified date','Family added'],...filtered().map(f=>[f.exact_name||f.label,f.section,f.status,f.verified_label||'Verified on',formatDate(f.verified_on),formatDate(f.addition_month)])]);
+  $('#exportFamilies').onclick=()=>downloadCsv('families.csv',[['Family','Family No.','Registration','Section','Status','Verified label','Verified date','Family added'],...filtered().map(f=>[f.exact_name||f.label,familyNumber(f),f.registration||'',f.section,f.status,f.verified_label||'Verified on',formatDate(f.verified_on),formatDate(f.addition_month)])]);
 }
 
 function renderRashan(v){
@@ -720,13 +723,13 @@ function renderRashan(v){
   const filtered=()=>{const q=$('#q').value.toLowerCase();const privileged=D.permissions.admin||D.permissions.operations;return sortRashanRows(D.rashan.filter(r=>rashanFilter==='All'||(rashanFilter==='Delivered'?String(r.status||'').toLowerCase()==='delivered':![ 'delivered','dilevered'].includes(String(r.status||'').toLowerCase()))).filter(r=>{const safe=privileged?{...r,month:formatDate(r.month),delivery_date:formatDate(r.delivery_date)}:{month:formatDate(r.month),label:r.label,status:r.status,delivery_date:formatDate(r.delivery_date)};return JSON.stringify(safe).toLowerCase().includes(q);}));};
   const draw=()=>{
     const rows=filtered();
-    $('#list').innerHTML=rows.length?`<div class="table-wrap"><table><thead><tr><th>Month</th><th>Family</th><th>Delivery date</th><th>Status</th>${(D.permissions.admin||D.permissions.operations)?'<th>Assigned to</th><th>Delivered by</th><th>Amount</th>':''}</tr></thead><tbody>${rows.map(r=>`<tr><td>${formatDate(r.month)}</td><td><strong>${esc(r.label||('Family No. '+r.family_no))}</strong>${(D.permissions.admin||D.permissions.operations)&&r.registration?`<small>Registration ${esc(r.registration)}</small>`:''}</td><td>${formatDate(r.delivery_date)}</td><td>${statusPill(r.status||'Pending')}${deliveryCheckbox(r.source_key||r.id,r.status)}${deliveryAuditText(r)?`<small>${esc(deliveryAuditText(r))}</small>`:''}</td>${(D.permissions.admin||D.permissions.operations)?`<td>${esc(cleanText(r.assigned_to||''))}</td><td>${esc(cleanText(r.delivered_by||''))}</td><td>${r.amount?money(r.amount):''}</td>`:''}</tr>`).join('')}</tbody></table></div>`:'<div class="card empty"><strong>No rashan records yet</strong>December 2026 onward delivery records will appear here after Operations sheet update.</div>';
+    $('#list').innerHTML=rows.length?`<div class="table-wrap"><table><thead><tr><th>Month</th><th>Family</th><th>Delivery date</th><th>Status</th>${(D.permissions.admin||D.permissions.operations)?'<th>Assigned to</th><th>Delivered by</th><th>Amount</th>':''}</tr></thead><tbody>${rows.map(r=>`<tr><td>${formatDate(r.month)}</td><td><strong>${esc(familyLabel(r))}</strong>${(D.permissions.admin||D.permissions.operations)&&r.registration?`<small>Registration ${esc(r.registration)}</small>`:''}</td><td>${formatDate(r.delivery_date)}</td><td>${statusPill(r.status||'Pending')}${deliveryCheckbox(r.source_key||r.id,r.status)}${deliveryAuditText(r)?`<small>${esc(deliveryAuditText(r))}</small>`:''}</td>${(D.permissions.admin||D.permissions.operations)?`<td>${esc(cleanText(r.assigned_to||''))}</td><td>${esc(cleanText(r.delivered_by||''))}</td><td>${r.amount?money(r.amount):''}</td>`:''}</tr>`).join('')}</tbody></table></div>`:'<div class="card empty"><strong>No rashan records yet</strong>December 2026 onward delivery records will appear here after Operations sheet update.</div>';
     bindDeliveryCheckboxes($('#list'));
   };
   bindDeliveryCheckboxes(v);
   v.querySelectorAll('[data-rashan]').forEach(b=>b.onclick=()=>{rashanFilter=b.dataset.rashan;render();});
   $('#q').oninput=draw;draw();
-  $('#exportRashan').onclick=()=>downloadCsv('rashan-delivery.csv',(D.permissions.admin||D.permissions.operations)?[['Month','Family','Delivery date','Status','Assigned to','Delivered by','Amount'],...filtered().map(r=>[formatDate(r.month),r.label||('Family No. '+r.family_no),formatDate(r.delivery_date),r.status||'Pending',r.assigned_to||'',r.delivered_by||'',r.amount||''])]:[['Month','Family','Delivery date','Status'],...filtered().map(r=>[formatDate(r.month),r.label||('Family No. '+r.family_no),formatDate(r.delivery_date),r.status||'Pending'])]);
+  $('#exportRashan').onclick=()=>downloadCsv('rashan-delivery.csv',(D.permissions.admin||D.permissions.operations)?[['Month','Family','Delivery date','Status','Assigned to','Delivered by','Amount'],...filtered().map(r=>[formatDate(r.month),familyLabel(r),formatDate(r.delivery_date),r.status||'Pending',r.assigned_to||'',r.delivered_by||'',r.amount||''])]:[['Month','Family','Delivery date','Status'],...filtered().map(r=>[formatDate(r.month),familyLabel(r),formatDate(r.delivery_date),r.status||'Pending'])]);
 }
 
 function renderRozgaar(v){
