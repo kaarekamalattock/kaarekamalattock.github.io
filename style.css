@@ -802,3 +802,27 @@ td .pill,td .status-pill{vertical-align:middle}
 
 /* Launch audit accessibility and overflow fixes */
 .table-wrap{overflow-x:auto!important;overflow-y:visible!important}.family-top,.record-card .family-top,.member-badges{flex-wrap:wrap!important}.record-form-card{scroll-margin-top:92px}input,select,textarea{font-size:16px}.round-btn,.side-logout,#showPw{min-width:44px;min-height:44px}.rg-card:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+
+/* Members cards strict row alignment */
+#list.grid{align-items:stretch}
+.member-card{display:flex;flex-direction:column;height:100%;min-height:100%}
+.member-card .member-cell{min-height:134px;align-items:flex-start}
+.member-card .member-identity{grid-template-rows:minmax(2.64em,auto) auto minmax(4.35em,auto);align-content:start}
+.member-card .member-name{min-height:2.64em}
+.member-card .member-id{min-height:1.35em}
+.member-card .member-role{min-height:4.35em}
+.member-card .member-badges{min-height:26px;margin-top:auto!important;padding-top:16px;flex-wrap:nowrap!important;align-items:center}
+.member-card .detail-list{min-height:70px;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);align-content:start;grid-auto-rows:minmax(22px,auto)}
+.member-card .member-detail-row{min-height:22px;align-items:center}
+.member-card .member-detail-row>span,.member-card .member-date,.member-card .member-phone{white-space:nowrap}
+.member-progress-table td,.rg-member-table td{vertical-align:middle}
+.member-progress-table .member-name,.rg-member-table .member-name{min-height:2.64em}
+.member-progress-table .member-id,.rg-member-table .member-id{white-space:nowrap}
+@media(max-width:620px){
+  .member-card .member-cell{min-height:0}
+  .member-card .member-identity{grid-template-rows:auto auto auto}
+  .member-card .member-name,.member-card .member-id,.member-card .member-role{min-height:0}
+  .member-card .member-badges{margin-top:16px!important;padding-top:0;flex-wrap:wrap!important}
+  .member-card .detail-list{min-height:0;margin-top:16px}
+  .member-progress-table .member-name,.rg-member-table .member-name{min-height:0}
+}
