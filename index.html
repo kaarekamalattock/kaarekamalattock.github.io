@@ -38,7 +38,7 @@
         <a href="#official-accounts">Official accounts</a>
         <a href="#chapter-leadership">Leadership</a>
         <a href="#faq">FAQ</a>
-        <a href="https://forms.gle/RPsagEUc7dE5NsqAA" target="_blank" rel="noopener">Join us</a>
+        <button class="public-nav-join" type="button" data-open-induction>Join us</button>
       </nav>
       <button id="publicLoginBtn" class="public-login-btn" type="button">Sign in / Login</button>
     </header>
@@ -150,7 +150,7 @@
           <p class="public-kicker">FREQUENTLY ASKED QUESTIONS</p>
           <h2 id="faqTitle">Questions, answered clearly.</h2>
           <p>Everything you need to know about donating, our verified families, membership and blood support.</p>
-          <a class="public-join-btn" href="https://forms.gle/RPsagEUc7dE5NsqAA" target="_blank" rel="noopener">Join us <span aria-hidden="true">↗</span></a>
+          <button class="public-join-btn" type="button" data-open-induction>Join us <span aria-hidden="true">↗</span></button>
           <small>People from Attock can fill the induction form to become a member.</small>
         </div>
         <div class="public-faq-list">
@@ -173,7 +173,7 @@
           <details>
             <summary>How can I become a member?</summary>
             <p>People from Attock can fill our induction form to become a member.</p>
-            <a class="public-faq-form-btn" href="https://forms.gle/RPsagEUc7dE5NsqAA" target="_blank" rel="noopener">Fill induction form <span aria-hidden="true">↗</span></a>
+            <button class="public-faq-form-btn" type="button" data-open-induction>Fill induction form <span aria-hidden="true">↗</span></button>
           </details>
           <details>
             <summary>Can I request blood support?</summary>
@@ -282,6 +282,34 @@
       <div class="notification-actions"><button id="markAllRead" class="secondary" type="button">Mark all read</button><button id="enableBrowserNotifications" class="secondary" type="button">Enable browser notifications</button></div>
       <p class="sub notification-note">Browser notifications work while the portal is open. Phone push while the portal is closed needs a later setup.</p>
       <div id="notificationList" class="notification-list"></div>
+    </section>
+  </div>
+
+  <div id="inductionSheet" class="sheet-backdrop induction-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="inductionTitle">
+    <section class="induction-modal">
+      <div class="induction-head">
+        <div><p class="public-kicker">KAAR-E-KAMAL · ATTOCK CHAPTER</p><h2 id="inductionTitle">Join Kaar-e-Kamal Attock</h2><p>People from Attock can fill this induction form to become a member. Our HR team will review your details and contact you about the next steps.</p></div>
+        <button id="closeInduction" class="induction-close" type="button" aria-label="Close induction form">×</button>
+      </div>
+      <form id="inductionForm" novalidate>
+        <div class="induction-grid">
+          <label class="field"><span>Email *</span><input name="email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+          <label class="field"><span>Name *</span><input name="name" autocomplete="name" required placeholder="Your full name"></label>
+          <label class="field"><span>Father's Name *</span><input name="father_name" autocomplete="off" required placeholder="Father full name"></label>
+          <label class="field"><span>CNIC *</span><input name="cnic" inputmode="numeric" autocomplete="off" required placeholder="xxxxx-xxxxxxx-x" maxlength="15"><small>Please follow this format (xxxxx-xxxxxxx-x)</small></label>
+          <label class="field"><span>Phone Number (WhatsApp) *</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="03xx-xxxxxxx" maxlength="12"><small>Please follow this format (03xx-xxxxxxx)</small></label>
+          <label class="field"><span>City *</span><input name="city" autocomplete="address-level2" required placeholder="Attock"></label>
+          <label class="field full"><span>Address *</span><input name="address" autocomplete="street-address" required placeholder="Complete address"></label>
+          <label class="field"><span>Date of Birth *</span><input name="date_of_birth" inputmode="numeric" autocomplete="bday" required placeholder="DD/MM/YYYY" maxlength="10"><small>Use DD/MM/YYYY format</small></label>
+          <label class="field"><span>Current Institute *</span><input name="current_institute" autocomplete="organization" required placeholder="Your current institute"></label>
+          <label class="field full"><span>Full Name of Your Reference (Friend, Family Member) already member of Kaar-e-Kamal Attock? *</span><input name="reference_name" autocomplete="off" required placeholder="Reference full name"></label>
+          <label class="induction-honeypot" aria-hidden="true"><span>Website</span><input name="website" tabindex="-1" autocomplete="off"></label>
+        </div>
+        <p class="induction-privacy"><strong>Private by design.</strong> Your details go to the chapter portal and induction record sheet. They are visible only to Admins and Director HR.</p>
+        <p id="inductionMessage" class="message" role="alert"></p>
+        <div class="induction-actions"><button id="submitInduction" class="primary" type="submit">Submit induction form</button><button id="cancelInduction" class="secondary" type="button">Cancel</button></div>
+      </form>
+      <div id="inductionSuccess" class="induction-success hidden" role="status"><strong>Application received.</strong><p>Our HR team will review your details and contact you about the next steps.</p><button id="doneInduction" class="primary" type="button">Done</button></div>
     </section>
   </div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>

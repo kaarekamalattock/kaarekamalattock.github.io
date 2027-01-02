@@ -167,6 +167,7 @@ function sanitizeBootstrap(d){
     if(!(privileged||d.permissions?.documentation))delete d.family_summary.verification;
     if(d.family_summary.verification)d.family_summary.verification={verified:Number(d.family_summary.verification.verified||0),pending:Number(d.family_summary.verification.pending||0),reverification:Number(d.family_summary.verification.reverification||0)};
   }
+  d.inductions=(d.permissions?.admin||d.permissions?.hr)&&Array.isArray(d.inductions)?d.inductions:[];
   delete d._ownRashanAssignments;
   if(Array.isArray(d.records)){
     d.records=d.records.filter(r=>{
@@ -298,6 +299,46 @@ document.querySelectorAll('.public-faq-list details').forEach(item=>{
     document.querySelectorAll('.public-faq-list details[open]').forEach(other=>{if(other!==item)other.open=false;});
   });
 });
+
+let inductionStartedAt=0;
+function formatInductionDigits(value,groups){const d=String(value||'').replace(/\D/g,'');let out='',pos=0;for(const size of groups){if(pos>=d.length)break;if(out)out+='-';out+=d.slice(pos,pos+size);pos+=size;}return out;}
+function formatInductionDob(value){const d=String(value||'').replace(/\D/g,'').slice(0,8);return [d.slice(0,2),d.slice(2,4),d.slice(4,8)].filter(Boolean).join('/');}
+function openInduction(){
+  const sheet=$('#inductionSheet');if(!sheet)return;
+  $('#inductionForm').classList.remove('hidden');$('#inductionSuccess').classList.add('hidden');
+  $('#inductionMessage').textContent='';inductionStartedAt=Date.now();
+  sheet.classList.remove('hidden');document.body.classList.add('modal-open');
+  setTimeout(()=>$('#inductionForm [name="email"]')?.focus(),60);
+}
+function closeInduction(){$('#inductionSheet')?.classList.add('hidden');document.body.classList.remove('modal-open');}
+document.querySelectorAll('[data-open-induction]').forEach(btn=>btn.addEventListener('click',openInduction));
+$('#closeInduction')?.addEventListener('click',closeInduction);
+$('#cancelInduction')?.addEventListener('click',closeInduction);
+$('#doneInduction')?.addEventListener('click',closeInduction);
+$('#inductionSheet')?.addEventListener('click',e=>{if(e.target.id==='inductionSheet')closeInduction();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#inductionSheet')?.classList.contains('hidden'))closeInduction();});
+$('#inductionForm [name="cnic"]')?.addEventListener('input',e=>{e.target.value=formatInductionDigits(e.target.value,[5,7,1]);});
+$('#inductionForm [name="phone"]')?.addEventListener('input',e=>{let d=e.target.value.replace(/\D/g,'');if(d.startsWith('92')&&d.length>11)d='0'+d.slice(2);e.target.value=formatInductionDigits(d.slice(0,11),[4,7]);});
+$('#inductionForm [name="date_of_birth"]')?.addEventListener('input',e=>{e.target.value=formatInductionDob(e.target.value);});
+$('#inductionForm')?.addEventListener('submit',async e=>{
+  e.preventDefault();const form=e.currentTarget,btn=$('#submitInduction'),msg=$('#inductionMessage');
+  const data=Object.fromEntries(new FormData(form).entries());data.started_at=inductionStartedAt;
+  const email=String(data.email||'').trim();
+  const fail=text=>{msg.textContent=text;msg.className='message error-text';};
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))return fail('Please enter a valid email address.');
+  if(!/^\d{5}-\d{7}-\d$/.test(data.cnic||''))return fail('Please enter CNIC in xxxxx-xxxxxxx-x format.');
+  if(!/^03\d{2}-\d{7}$/.test(data.phone||''))return fail('Please enter WhatsApp number in 03xx-xxxxxxx format.');
+  if(!/^\d{2}\/\d{2}\/\d{4}$/.test(data.date_of_birth||''))return fail('Please enter date of birth in DD/MM/YYYY format.');
+  for(const key of ['name','father_name','address','city','reference_name','current_institute'])if(!String(data[key]||'').trim())return fail('Please fill all required fields.');
+  btn.disabled=true;btn.textContent='Submitting...';msg.textContent='';
+  try{
+    const r=await fetch(window.PORTAL_API+'/api/induction',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    const result=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(result.error||'Application could not be submitted. Please try again.');
+    form.reset();form.classList.add('hidden');$('#inductionSuccess').classList.remove('hidden');
+  }catch(err){fail(err.message);}finally{btn.disabled=false;btn.textContent='Submit induction form';}
+});
+
 if(location.hash==='#login'&&!localStorage.token)showMemberLogin();
 
 $('#loginForm').addEventListener('submit',async e=>{
@@ -355,7 +396,7 @@ async function markNotificationRead(id){
 }
 async function openNotification(id){
   try{await markNotificationRead(id);}catch(e){toast(e.message);}
-  closeNotifications();const row=myNotifications().find(r=>r.id===id);page=notificationData(row).type==='blood'?'Blood Appeals':'Notices and Events';renderNav();render();window.scrollTo({top:0,behavior:'smooth'});
+  closeNotifications();const row=myNotifications().find(r=>r.id===id);const type=notificationData(row).type;page=type==='blood'?'Blood Appeals':type==='induction'?'HR and Buffer':'Notices and Events';renderNav();render();window.scrollTo({top:0,behavior:'smooth'});
 }
 async function pollNotifications(){
   if(!D||notificationPollBusy||document.hidden)return;
@@ -437,6 +478,7 @@ function badgeFor(p){
   if(p==='Rashan')return rashanPrivileged()?D.rashan.filter(r=>![ 'delivered','dilevered'].includes(String(r.status||'').toLowerCase())).length:0;
   if(p==='Families')return assignedFamilies().filter(f=>f.section==='Rashan'&&(f.assignments||[]).some(a=>a.status!=='Delivered')).length;
   if(p==='Audit')return auditItems().reduce((a,x)=>a+x.count,0);
+  if(p==='HR and Buffer')return (D.inductions||[]).filter(r=>r.status==='New').length;
   if(p==='Blood Appeals')return D.records.filter(r=>r.kind==='blood'&&!['closed','resolved'].includes(String(r.status||'').toLowerCase())).length;
   if(p==='Reminders')return reminderItems().length;
   return 0;
@@ -940,6 +982,48 @@ function bindRecordForm(v,kind){
   };
 }
 
+
+function inductionStatusOptions(current){return ['New','Under review','Buffer','Approved','Rejected','Completed'].map(x=>`<option ${x===current?'selected':''}>${x}</option>`).join('');}
+function renderInductions(){
+  const rows=Array.isArray(D.inductions)?D.inductions:[];
+  const counts=Object.fromEntries(['New','Under review','Buffer','Approved','Rejected','Completed'].map(x=>[x,rows.filter(r=>r.status===x).length]));
+  return `<section class="card induction-admin" style="margin-bottom:16px">
+    <div class="section-head"><div><h2>HR Inductions</h2><p>Website applications are private. Only Admins and Director HR can see these details.</p></div><span class="pill yellow">${counts.New} new</span></div>
+    <div class="induction-summary">${Object.entries(counts).map(([k,v])=>`<div><strong>${v}</strong><span>${esc(k)}</span></div>`).join('')}</div>
+    <div class="induction-tools">${searchBox('inductionSearch','Search name, city, institute or reference')}<select id="inductionFilter" aria-label="Filter induction status"><option value="">All statuses</option>${inductionStatusOptions('')}</select></div>
+    <div id="inductionList" class="grid"></div>
+  </section>`;
+}
+function drawInductions(){
+  const list=$('#inductionList');if(!list)return;
+  const q=String($('#inductionSearch')?.value||'').toLowerCase(),filter=$('#inductionFilter')?.value||'';
+  const rows=(D.inductions||[]).filter(r=>(!filter||r.status===filter)&&(!q||[r.id,r.name,r.email,r.city,r.current_institute,r.reference_name,r.phone].join(' ').toLowerCase().includes(q)));
+  list.innerHTML=rows.map(r=>`<article class="card record-card induction-card">
+    <div class="family-top"><span class="pill ${r.status==='New'?'yellow':r.status==='Rejected'?'red':'green'}">${esc(r.status)}</span><span class="sub">${esc(r.id)} · ${formatDate(r.created_at)}</span></div>
+    <h3>${esc(cleanText(r.name))}</h3>
+    <div class="detail-list">
+      <div class="detail-row"><span>Email</span><strong>${esc(r.email)}</strong></div>
+      <div class="detail-row"><span>Father name</span><strong>${esc(cleanText(r.father_name))}</strong></div>
+      <div class="detail-row"><span>CNIC</span><strong>${esc(r.cnic)}</strong></div>
+      <div class="detail-row"><span>WhatsApp</span><strong>${esc(r.phone)}</strong></div>
+      <div class="detail-row"><span>Address</span><strong>${esc(cleanText(r.address))}</strong></div>
+      <div class="detail-row"><span>City</span><strong>${esc(cleanText(r.city))}</strong></div>
+      <div class="detail-row"><span>Date of birth</span><strong>${formatDate(r.date_of_birth)}</strong></div>
+      <div class="detail-row"><span>Reference</span><strong>${esc(cleanText(r.reference_name))}</strong></div>
+      <div class="detail-row"><span>Current institute</span><strong>${esc(cleanText(r.current_institute))}</strong></div>
+      ${r.reviewed_by?`<div class="detail-row"><span>Reviewed by</span><strong>${esc(cleanText(r.reviewed_by))} · ${formatDate(r.reviewed_at)}</strong></div>`:''}
+      <div class="detail-row"><span>Google Sheet</span><strong>${r.sheet_synced_at?'Synced '+formatDate(r.sheet_synced_at):'Pending sync'}</strong></div>
+    </div>
+    <div class="induction-status-row"><label class="field"><span>Status</span><select data-induction-status="${esc(r.id)}">${inductionStatusOptions(r.status)}</select></label><button class="action" type="button" data-save-induction="${esc(r.id)}">Save status</button></div>
+  </article>`).join('')||'<div class="card empty"><strong>No induction applications</strong>New website applications will appear here for Admins and Director HR.</div>';
+  list.querySelectorAll('[data-save-induction]').forEach(btn=>btn.onclick=async()=>{
+    const select=list.querySelector(`[data-induction-status="${CSS.escape(btn.dataset.saveInduction)}"]`);
+    btn.disabled=true;btn.textContent='Saving...';
+    try{await api('/api/induction-status',{id:btn.dataset.saveInduction,status:select.value});D=sanitizeBootstrap(await api('/api/bootstrap'));rememberNotifications();updateNotificationBadges();renderNav();render();toast('Induction status saved.');}
+    catch(e){toast(e.message);btn.disabled=false;btn.textContent='Save status';}
+  });
+}
+
 function renderRecords(v){
   const cfg=RECORD_CONFIG[page]||RECORD_CONFIG['Notices and Events'];
   let extra='';
@@ -948,7 +1032,8 @@ function renderRecords(v){
     for(let i=0;i<4;i++){fridays.push(new Date(d));d.setUTCDate(d.getUTCDate()+7);}
     extra=`<div class="grid" style="margin-bottom:16px"><article class="card"><span class="pill yellow">Recurring</span><h3 style="margin-top:14px">Friday donation appeal</h3><p class="sub">Next dates: ${fridays.map(x=>formatDate(x)).join(', ')}</p><p class="sub">Ready check one day before sharing.</p></article><article class="card"><span class="pill">Monthly</span><h3 style="margin-top:14px">Monthly target graphic</h3><p class="sub">Prepare before the new month starts and check readiness one day before sharing.</p></article></div>`;
   }
-  v.innerHTML=`<section class="card" style="margin-bottom:16px"><h3>${esc(page)}</h3><p class="sub">${esc(cfg.intro)}</p></section>${extra}${recordSection(cfg.kind,page,cfg.labels)}`;
+  v.innerHTML=`${page==='HR and Buffer'?renderInductions():''}<section class="card" style="margin-bottom:16px"><h3>${esc(page)}</h3><p class="sub">${esc(cfg.intro)}</p></section>${extra}${recordSection(cfg.kind,page,cfg.labels)}`;
+  if(page==='HR and Buffer'){drawInductions();$('#inductionSearch').oninput=drawInductions;$('#inductionFilter').onchange=drawInductions;}
   if(cfg.defaults[3]&&$('#rs'))$('#rs').value=cfg.defaults[3];
   bindRecordForm(v,cfg.kind);
 }
