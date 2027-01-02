@@ -292,6 +292,12 @@ document.querySelectorAll('[data-account-card]').forEach(card=>{
   card.addEventListener('focusout',()=>setTimeout(syncExpanded,0));
   card.addEventListener('keydown',event=>{if(event.key==='Escape'&&card.classList.contains('is-revealed')){card.classList.remove('is-revealed');toggle?.focus();syncExpanded();}});
 });
+document.querySelectorAll('.public-faq-list details').forEach(item=>{
+  item.addEventListener('toggle',()=>{
+    if(!item.open)return;
+    document.querySelectorAll('.public-faq-list details[open]').forEach(other=>{if(other!==item)other.open=false;});
+  });
+});
 if(location.hash==='#login'&&!localStorage.token)showMemberLogin();
 
 $('#loginForm').addEventListener('submit',async e=>{
