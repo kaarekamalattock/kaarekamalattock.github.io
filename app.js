@@ -257,7 +257,24 @@ async function copyPublicText(value,label){
 $('#publicLoginBtn')?.addEventListener('click',showMemberLogin);
 $('#publicFooterLoginBtn')?.addEventListener('click',showMemberLogin);
 $('#backToPublicBtn')?.addEventListener('click',showPublicLanding);
-document.querySelectorAll('[data-copy]').forEach(btn=>btn.addEventListener('click',()=>copyPublicText(btn.dataset.copy,btn.dataset.copyLabel||'Number')));
+document.querySelectorAll('[data-copy]').forEach(btn=>btn.addEventListener('click',event=>{event.stopPropagation();copyPublicText(btn.dataset.copy,btn.dataset.copyLabel||'Number');}));
+document.querySelectorAll('[data-account-card]').forEach(card=>{
+  const toggle=card.querySelector('.public-account-logo');
+  const provider=toggle?.getAttribute('aria-label')?.replace(/^Show | account details$/g,'')||'Account';
+  const syncExpanded=()=>{
+    const expanded=card.classList.contains('is-revealed')||card.matches(':hover')||card.contains(document.activeElement);
+    toggle?.setAttribute('aria-expanded',String(expanded));
+    toggle?.setAttribute('aria-label',(card.classList.contains('is-revealed')?'Hide ':'Show ')+provider+' account details');
+  };
+  const toggleCard=()=>{card.classList.toggle('is-revealed');syncExpanded();};
+  toggle?.addEventListener('click',event=>{event.stopPropagation();toggleCard();});
+  card.addEventListener('click',event=>{if(!event.target.closest('[data-copy],.public-account-logo'))toggleCard();});
+  card.addEventListener('mouseenter',syncExpanded);
+  card.addEventListener('mouseleave',syncExpanded);
+  card.addEventListener('focusin',syncExpanded);
+  card.addEventListener('focusout',()=>setTimeout(syncExpanded,0));
+  card.addEventListener('keydown',event=>{if(event.key==='Escape'&&card.classList.contains('is-revealed')){card.classList.remove('is-revealed');toggle?.focus();syncExpanded();}});
+});
 if(location.hash==='#login'&&!localStorage.token)showMemberLogin();
 
 $('#loginForm').addEventListener('submit',async e=>{
