@@ -878,8 +878,9 @@ html.dark .public-brand img,.public-footer img{filter:brightness(0) invert(1)}
 .public-trust-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:34px}
 .public-trust-row span{padding:8px 12px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(255,255,255,.07);color:#eaf2f9;font-size:13px;font-weight:600}
 .public-hero-art{display:grid;justify-items:center}
-.public-logo-card{width:min(430px,100%);aspect-ratio:1.08;display:grid;place-items:center;padding:42px;border:1px solid rgba(255,255,255,.2);border-radius:36px;background:linear-gradient(145deg,rgba(255,255,255,.96),rgba(232,244,252,.9));box-shadow:0 34px 80px rgba(0,0,0,.3);transform:rotate(1.2deg)}
-.public-logo-card img{width:100%;max-height:300px;object-fit:contain}
+.public-photo-card{position:relative;width:min(540px,100%);aspect-ratio:1.42;margin:0;overflow:hidden;border:1px solid rgba(255,255,255,.32);border-radius:34px;background:#063a5e;box-shadow:0 34px 80px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.28);transform:rotate(1deg)}
+.public-photo-card:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(255,255,255,.08),transparent 34%,rgba(1,47,77,.2));pointer-events:none}
+.public-photo-card img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 48%}
 .public-art-note{display:flex;align-items:center;gap:12px;margin-top:-26px;padding:14px 18px;border-radius:16px;background:#ebb619;color:#012f4d;box-shadow:0 18px 38px rgba(0,0,0,.24);transform:rotate(-1deg)}
 .public-art-note strong,.public-art-note span{display:block}.public-art-note span{font-size:13px;font-weight:600}
 .public-section{width:min(1180px,100%);margin:0 auto;padding:clamp(52px,7vw,84px) clamp(20px,5vw,56px) 10px}
@@ -925,7 +926,7 @@ html.dark .public-lead-card{background:#0c2438;border-color:#1d3d57}
 .public-footer div{flex:1;min-width:0}.public-footer strong,.public-footer span{display:block}.public-footer span{color:#bcd4e3;font-size:13px;margin-top:3px}
 .public-footer button{border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:10px 17px;min-height:44px;background:transparent;color:#fff;font-weight:700}
 .back-public-btn{border:0;background:transparent;color:#007ed3;padding:0 0 14px;font-weight:700}
-@media(max-width:900px){.public-links{display:none}.public-hero{grid-template-columns:1fr}.public-hero-art{justify-items:start}.public-logo-card{width:min(520px,100%)}.public-section-head{align-items:flex-start;flex-direction:column;gap:12px}.public-lead-grid{grid-template-columns:1fr}}
+@media(max-width:900px){.public-links{display:none}.public-hero{grid-template-columns:1fr}.public-hero-art{justify-items:start}.public-photo-card{width:min(560px,100%)}.public-section-head{align-items:flex-start;flex-direction:column;gap:12px}.public-lead-grid{grid-template-columns:1fr}}
 @media(max-width:680px){.public-nav{gap:12px;padding:12px 16px}.public-brand img{width:48px;height:38px}.public-brand strong{font-size:16px}.public-login-btn{padding:10px 15px;font-size:14px}.public-hero{padding:48px 20px 54px}.public-hero h1{font-size:clamp(40px,13vw,58px)}.public-account-grid,.public-lead-grid{grid-template-columns:1fr}.public-lead-card{padding:22px}.public-account-card{min-height:300px}.public-account-details{padding:24px}.public-account-card:hover .public-account-logo,.public-account-card:focus-within .public-account-logo,.public-account-card.is-revealed .public-account-logo{top:22px;left:calc(100% - 22px)}.public-footer{align-items:flex-start;flex-wrap:wrap}.public-footer button{width:100%}}
 @media(max-width:420px){.public-brand small{display:none}.public-hero-actions a{width:100%}.public-lead-card{grid-template-columns:1fr}.public-lead-avatar{width:60px;height:60px}.public-account-card{min-height:292px;aspect-ratio:auto;border-radius:26px}.public-account-logo{width:98px;height:98px;padding:15px}.public-account-details{padding:22px}.public-account-type{margin-top:28px}.public-account-card h3{font-size:24px}.public-account-number{font-size:24px}.public-copy-btn{min-width:88px;padding-inline:16px}}
 
