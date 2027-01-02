@@ -254,6 +254,23 @@ async function copyPublicText(value,label){
     input.remove();
   }
 }
+
+async function loadPublicImpact(){
+  try{
+    const r=await fetch(window.PORTAL_API+'/api/public-impact',{headers:{accept:'application/json'}});
+    if(!r.ok)return;
+    const d=await r.json();
+    const num=v=>Number.isFinite(Number(v))?Number(v):null;
+    document.querySelectorAll('[data-impact]').forEach(el=>{const v=num(d[el.dataset.impact]);if(v!==null)el.textContent=v.toLocaleString('en-PK');});
+    document.querySelectorAll('[data-impact-money]').forEach(el=>{const v=num(d[el.dataset.impactMoney]);if(v!==null)el.textContent='PKR '+v.toLocaleString('en-PK');});
+    if(d.current_month_label)$('#impactMonth').textContent=d.current_month_label;
+    if(d.updated_at){
+      const date=new Date(d.updated_at);
+      if(!Number.isNaN(date.getTime()))$('#impactUpdated').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'2-digit',year:'numeric'}).format(date);
+    }
+  }catch{}
+}
+loadPublicImpact();
 $('#publicLoginBtn')?.addEventListener('click',showMemberLogin);
 $('#publicFooterLoginBtn')?.addEventListener('click',showMemberLogin);
 $('#backToPublicBtn')?.addEventListener('click',showPublicLanding);

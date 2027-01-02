@@ -931,3 +931,36 @@ html.dark .public-lead-card{background:#0c2438;border-color:#1d3d57}
 @media(max-width:420px){.public-brand small{display:none}.public-hero-actions a{width:100%}.public-lead-card{grid-template-columns:1fr}.public-lead-avatar{width:60px;height:60px}.public-account-card{min-height:292px;aspect-ratio:auto;border-radius:26px}.public-account-logo{width:98px;height:98px;padding:15px}.public-account-details{padding:22px}.public-account-type{margin-top:28px}.public-account-card h3{font-size:24px}.public-account-number{font-size:24px}.public-copy-btn{min-width:88px;padding-inline:16px}}
 
 @media(prefers-reduced-motion:reduce){.public-account-card,.public-account-logo,.public-account-details,.public-copy-btn{transition:none!important}.public-account-card:hover,.public-account-card:focus-within,.public-account-card.is-revealed,.public-account-details,.public-copy-btn:hover{transform:none!important}}
+
+.public-impact{padding-top:clamp(58px,7vw,88px)}
+.public-impact-head{display:flex;justify-content:space-between;align-items:flex-end;gap:36px;margin-bottom:30px}
+.public-impact-head h2{max-width:650px;font-size:clamp(40px,5.4vw,68px);line-height:1.04;letter-spacing:-.045em;color:#012f4d}
+.public-impact-head h2 span{color:#d99a00}
+html.dark .public-impact-head h2{color:#fff}
+.public-impact-head>p{max-width:370px;margin:0;color:#5b7186;font-size:17px;line-height:1.65}
+html.dark .public-impact-head>p{color:#9db4c8}
+.public-impact-panel{position:relative;overflow:hidden;padding:clamp(26px,4vw,44px);border:1px solid rgba(255,255,255,.18);border-radius:34px;background:linear-gradient(135deg,#012f4d 0%,#063a5e 58%,#07517f 100%);color:#fff;box-shadow:0 30px 70px rgba(1,47,77,.24),inset 0 1px 0 rgba(255,255,255,.16)}
+.public-impact-panel:before{content:"";position:absolute;inset:0;background:linear-gradient(112deg,transparent 20%,rgba(255,255,255,.045) 42%,transparent 62%);pointer-events:none}
+.public-impact-panel>*{position:relative}
+.public-impact-panel-head{display:flex;justify-content:space-between;gap:20px;padding-bottom:18px;border-bottom:1px solid rgba(255,255,255,.18)}
+.public-impact-panel-head strong{color:#ebb619;font-size:13px;letter-spacing:.16em;text-transform:uppercase}
+.public-impact-panel-head span{color:#bcd4e3;font-size:13px}
+.public-impact-main{display:grid;grid-template-columns:1fr 1fr 1.35fr}
+.public-impact-main article{padding:30px 34px 30px 0}
+.public-impact-main article+article{padding-left:34px;border-left:1px solid rgba(255,255,255,.16)}
+.public-impact-main article>p,.public-impact-finance>small{margin:0 0 14px;color:#9fc2d8;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.public-impact-main article>strong{display:block;font-size:clamp(54px,6vw,78px);line-height:1;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.public-impact-main h3{margin:14px 0 5px;font-size:19px}
+.public-impact-main article>small{color:#a9c4d7;line-height:1.5}
+.public-impact-finance>strong{font-size:clamp(34px,4vw,48px)!important;letter-spacing:-.035em!important}
+.public-impact-finance>div{margin-top:22px;padding-top:18px;border-top:1px solid rgba(255,255,255,.16)}
+.public-impact-finance>div small{display:block;margin-bottom:6px;color:#cfe2ee}
+.public-impact-finance>div strong{font-size:clamp(30px,3.6vw,42px);line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.public-impact-finance .is-yellow{color:#ebb619}
+.public-impact-now{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid rgba(255,255,255,.18)}
+.public-impact-now p{display:flex;align-items:center;gap:14px;margin:0;padding:24px 26px 6px 0;color:#cfe2ee}
+.public-impact-now p+p{padding-left:26px;border-left:1px solid rgba(255,255,255,.16)}
+.public-impact-now strong{color:#ebb619;font-size:clamp(24px,3vw,34px);line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.public-impact-note{margin:20px 0 0;color:#8fb0c6;font-size:12.5px}
+@media(max-width:900px){.public-impact-head{align-items:flex-start;flex-direction:column;gap:14px}.public-impact-main{grid-template-columns:1fr 1fr}.public-impact-finance{grid-column:1/-1;padding-left:0!important;border-left:0!important;border-top:1px solid rgba(255,255,255,.16)}.public-impact-now{grid-template-columns:1fr}.public-impact-now p,.public-impact-now p+p{padding:18px 0 0;border-left:0}}
+@media(max-width:620px){.public-impact-panel{border-radius:26px;padding:24px}.public-impact-main{grid-template-columns:1fr}.public-impact-main article,.public-impact-main article+article{padding:24px 0;border-left:0}.public-impact-main article+article{border-top:1px solid rgba(255,255,255,.16)}.public-impact-panel-head{align-items:flex-start;flex-direction:column;gap:6px}.public-impact-now p{align-items:flex-start;flex-direction:column;gap:6px}}

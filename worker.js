@@ -108,8 +108,42 @@ async function deleteRecordNotifications(env,recordId){
  for(let i=0;i<mine.length;i+=50)await env.DB.batch(mine.slice(i,i+50).map(r=>env.DB.prepare('DELETE FROM records WHERE id=? AND kind=?').bind(r.id,'notification')));
  return mine.length;
 }
+
+async function publicImpact(env){
+ const HIST={families:82,deliveries:1369,collection:6608046,rashan_expense:6680583};
+ const now=new Date();
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit'}).formatToParts(now);
+ const year=parts.find(x=>x.type==='year').value,monthNo=parts.find(x=>x.type==='month').value;
+ const currentMonth=`${year}-${monthNo}`;
+ const monthLabel=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Karachi',month:'long',year:'numeric'}).format(now);
+ const [don,exp,del,monthly,members,current,sync]=await Promise.all([
+  env.DB.prepare("SELECT COALESCE(SUM(amount),0) total FROM donations WHERE month>='2026-12'").first(),
+  env.DB.prepare("SELECT COALESCE(SUM(amount),0) total FROM expenses WHERE month>='2026-12'").first(),
+  all(env,"SELECT DISTINCT registration FROM rashan WHERE month>='2026-12' AND lower(status) IN ('delivered','dilevered')"),
+  env.DB.prepare("SELECT COUNT(*) total FROM families WHERE section='Rashan'").first(),
+  env.DB.prepare("SELECT COUNT(*) total FROM members WHERE active=1").first(),
+  env.DB.prepare("SELECT COALESCE(SUM(amount),0) total FROM donations WHERE month=?").bind(currentMonth).first(),
+  env.DB.prepare("SELECT MAX(created_at) updated_at FROM sync_log").first()
+ ]);
+ const delivered=await env.DB.prepare("SELECT COUNT(*) total FROM rashan WHERE month>='2026-12' AND lower(status) IN ('delivered','dilevered')").first();
+ const newFamilies=new Set(del.map(r=>registrationNo(r)).filter(n=>n>82)).size;
+ return {
+  families_served:HIST.families+newFamilies,
+  families_served_plus:true,
+  rashan_deliveries:HIST.deliveries+Number(delivered?.total||0),
+  total_collection:HIST.collection+Number(don?.total||0),
+  recorded_rashan_expense:HIST.rashan_expense+Number(exp?.total||0),
+  monthly_families:Number(monthly?.total||0),
+  members:Number(members?.total||0),
+  current_month:currentMonth,
+  current_month_label:monthLabel,
+  current_month_collection:Number(current?.total||0),
+  updated_at:sync?.updated_at||now.toISOString()
+ };
+}
 async function handle(req,env){if(req.method==='OPTIONS')return json({ok:true});const u=new URL(req.url);let body={};if(req.method==='POST')body=await req.json().catch(()=>({}));
 if(u.pathname==='/api/health')return json({ok:true,service:'kaar-e-kamal-portal'});
+if(u.pathname==='/api/public-impact'&&req.method==='GET')return json(await publicImpact(env));
 if(u.pathname==='/api/login'){const id=clean(body.member_id).trim().toUpperCase(),pw=String(body.password||'').trim();const m=await env.DB.prepare('SELECT * FROM members WHERE member_id=? AND active=1').bind(id).first();const hash=await hashPw(pw,m?.salt||'AAAAAAAAAAAAAAAAAAAAAA==');if(!m||hash!==m.password_hash)return json({error:'Incorrect Member ID or password. Check Caps Lock and try again.'},401);const token=b64(crypto.getRandomValues(new Uint8Array(32)));await env.DB.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await sha(token),id,Date.now()+30*864e5).run();const p=await env.DB.prepare('SELECT mime,data_base64 FROM photos WHERE member_id=?').bind(id).first();return json({token,member:publicMember(m,m),must_change:!!m.must_change,photo:p?`data:${p.mime};base64,${p.data_base64}`:null});}
 if(u.pathname==='/api/sync'){await ensureRashanColumns(env);if(await sha(req.headers.get('x-sync-secret')||'')!=='IBCgmbZGEn4VdxQXnIZj0auhggXuStdJQnGEDUfahrI=')return json({error:'Unauthorized'},401);let counts={};const stmts=[env.DB.prepare("DELETE FROM donations WHERE month>='2026-12' AND lower(replace(donor_name,'’',char(39))) IN ('day''s collection','days collection','day collection','total collection','total donations','remaining amount','amount remaining')")];
  for(const d of body.donations||[]){if(d.month<'2026-12')continue;stmts.push(env.DB.prepare('INSERT INTO donations VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(source_key) DO UPDATE SET month=excluded.month,weekday=excluded.weekday,amount=excluded.amount,donor_name=excluded.donor_name,member_id=excluded.member_id,category=excluded.category,rg=excluded.rg').bind(d.source_key,d.month,d.weekday||'',Math.round(d.amount),clean(d.donor_name),d.member_id||null,d.category||'External Donor',d.rg||null,d.source_key));}
